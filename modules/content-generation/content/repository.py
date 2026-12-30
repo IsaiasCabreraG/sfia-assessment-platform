@@ -268,6 +268,30 @@ def set_item_status(cur, item_id, status: str) -> None:
     cur.execute("UPDATE content.items SET status = %s WHERE id = %s", (status, item_id))
 
 
+def delete_item(cur, item_id) -> bool:
+    """Borra el ítem y todo lo que cuelga de sus versiones. Devuelve False, sin borrar nada, si alguna versión está en un
+    diseño (evaluación o plantilla): lo impide la FK de `design_items`."""
+    import psycopg.errors
+    versiones = "(SELECT id FROM content.item_versions WHERE item_id = %(i)s)"
+    try:
+        with cur.connection.transaction():  # punto de guardado: un fallo no aborta el resto de la petición
+            for sql in (
+                f"DELETE FROM content.rubric_levels WHERE criterion_id IN "
+                f"(SELECT id FROM content.rubric_criteria WHERE item_version_id IN {versiones})",
+                f"DELETE FROM content.rubric_criteria WHERE item_version_id IN {versiones}",
+                *(f"DELETE FROM content.{t} WHERE item_version_id IN {versiones}" for t in (
+                    "item_findings", "item_choice_options", "item_true_false", "item_open_question",
+                    "item_coding", "item_system_design", "item_debugging", "item_scores")),
+                "DELETE FROM content.item_versions WHERE item_id = %(i)s",
+                "UPDATE content.items SET source_item_id = NULL WHERE source_item_id = %(i)s",
+                "DELETE FROM content.items WHERE id = %(i)s",
+            ):
+                cur.execute(sql, {"i": item_id})
+        return True
+    except psycopg.errors.ForeignKeyViolation:
+        return False
+
+
 def upsert_score(cur, version_id, validator_id, score) -> None:
     """Un validador tiene una puntuación por versión; si vuelve a puntuar, la reemplaza."""
     cur.execute(

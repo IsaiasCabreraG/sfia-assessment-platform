@@ -19,12 +19,25 @@ def _cleanup() -> None:
                     "UNION SELECT design_id FROM evaluation.templates WHERE owner_id IN (SELECT id FROM tu)")
         cur.execute("CREATE TEMP TABLE ti AS SELECT id FROM content.items WHERE created_by IN (SELECT id FROM tu)")
         cur.execute("CREATE TEMP TABLE tv AS SELECT id FROM content.item_versions WHERE item_id IN (SELECT id FROM ti)")
+        cur.execute("CREATE TEMP TABLE ts AS SELECT s.id FROM execution.sessions s JOIN evaluation.executions x ON x.id = s.execution_id "
+                    "JOIN evaluation.evaluations e ON e.id = x.evaluation_id WHERE e.owner_id IN (SELECT id FROM tu)")
         for sql in (
+            "DELETE FROM scoring.results WHERE attempt_id IN (SELECT id FROM execution.attempts WHERE session_id IN (SELECT id FROM ts))",
+            "DELETE FROM execution.responses WHERE attempt_id IN (SELECT id FROM execution.attempts WHERE session_id IN (SELECT id FROM ts))",
+            "DELETE FROM execution.attempts WHERE session_id IN (SELECT id FROM ts)",
+            "DELETE FROM execution.focus_events WHERE session_id IN (SELECT id FROM ts)",
+            "DELETE FROM events.events WHERE aggregate_id IN (SELECT id FROM ts)",
+            "DELETE FROM execution.sessions WHERE id IN (SELECT id FROM ts)",
+            "DELETE FROM evaluation.execution_invitees WHERE execution_id IN (SELECT id FROM evaluation.executions "
+            "WHERE evaluation_id IN (SELECT id FROM evaluation.evaluations WHERE owner_id IN (SELECT id FROM tu)))",
+            "DELETE FROM evaluation.executions WHERE evaluation_id IN "
+            "(SELECT id FROM evaluation.evaluations WHERE owner_id IN (SELECT id FROM tu))",
             "DELETE FROM evaluation.design_items WHERE design_id IN (SELECT id FROM td)",
             "DELETE FROM evaluation.design_skills WHERE design_id IN (SELECT id FROM td)",
             "DELETE FROM evaluation.evaluations WHERE owner_id IN (SELECT id FROM tu)",
             "DELETE FROM evaluation.templates WHERE owner_id IN (SELECT id FROM tu)",
             "DELETE FROM evaluation.designs WHERE id IN (SELECT id FROM td)",
+            "DELETE FROM evaluation.discriminating_items WHERE owner_id IN (SELECT id FROM tu)",
             "DELETE FROM evaluation.custom_role_skills WHERE custom_role_id IN "
             "(SELECT id FROM evaluation.custom_roles WHERE owner_id IN (SELECT id FROM tu))",
             "DELETE FROM evaluation.custom_roles WHERE owner_id IN (SELECT id FROM tu)",
@@ -143,3 +156,21 @@ def fake_llm(monkeypatch):
     Fake.respuestas, Fake.prompts = [], []
     monkeypatch.setattr("content.service.ask_llm", _ask)
     return Fake
+
+
+@pytest.fixture(scope="session")
+def runtime_client():
+    from runtime.main import app
+    return TestClient(app)
+
+
+@pytest.fixture(scope="session")
+def scoring_client():
+    from scoring.main import app
+    return TestClient(app)
+
+
+@pytest.fixture(scope="session")
+def analytics_client():
+    from analytics.main import app
+    return TestClient(app)

@@ -3,9 +3,9 @@
 | Campo | Valor |
 |---|---|
 | Proyecto | Plataforma de evaluación técnica y práctica para ingeniería de software basada en el marco SFIA |
-| Estado | **En desarrollo** |
-| Objetivo | Armar una evaluación con ítems del banco, publicarla y compartirla por link. Módulo principal: Constructor de Evaluaciones (Portal de Gestión). |
-| Fuentes | `thesis/user-stories.md`, plan del Sprint 2 (`sprint2/presentacion`) y audios del 30-10-2026 y 06-11-2026 |
+| Estado | **Terminado** (cierre del 15/12/2026; integrado al proyecto el 30/12/2026) |
+| Objetivo | Armar una evaluación con ítems del banco, crear ejecuciones con fecha de inicio y cierre e invitar a las personas con un token único. Módulo principal: Constructor de Evaluaciones (Portal de Gestión). |
+| Fuentes | `thesis/user-stories.md`, plan del Sprint 2 (`sprint2/presentacion`) y audios del 30-10-2026 y 06-11-2026, y reunión del 27-11-2026 |
 
 Este documento reúne todo el alcance del Sprint 2: las historias del Backlog que ya estaban en el plan, con el texto completo de `thesis/user-stories.md`, y las especificaciones nuevas que salieron de los audios.
 
@@ -207,15 +207,53 @@ HU-27-5 conserva el código de la historia de revisión de borradores (Sprint 1)
 | Supuesto S-4 (Sprint 2): el link no caduca | HU-16-4: fecha de inicio y cierre obligatorias |
 | Supuesto S-6 (Sprint 2): la plantilla es privada | HU-12-2: plantillas públicas o privadas |
 | CP-05 (pendiente): quién abre un link compartido | HU-16-2 y HU-16-3: lista de correos y token único |
+| HU-11-4: la duración total es una regla de la evaluación | HU-12-4: la duración y las reglas van en la ejecución |
+| HU-12-3: estados borrador, publicada y descartada | HU-12-5: «publicada» deja de ser un estado; la evaluación se bloquea al crear su primera ejecución |
+| HU-16: al publicar se genera el link con `share_token` | HU-16-5: el link se genera con cada ejecución |
+| §7: se puede desactivar o volver privado un ítem usado, con aviso | HU-09-2: un ítem público no se desactiva ni se vuelve privado |
 
 ## 7. Decisiones momentáneas y limitaciones por conversar
 
 - **Ítem desactivado o no público dentro de una plantilla pública.** Decisión momentánea: mientras algún ítem de la plantilla esté inactivo o deje de ser público (porque su autor lo vuelve privado), la plantilla deja de estar disponible: no aparece para otros docentes ni se puede usar; al dueño se le muestra como «no disponible» con los ítems que la bloquean. Si el ítem se reactiva o vuelve a ser público, la plantilla vuelve a estar disponible. Las evaluaciones ya creadas desde esa plantilla no cambian. **Para conversar:** si se avisa al dueño, si debe poder reemplazar o quitar el ítem desde la plantilla, y qué pasa con quien ya la estaba usando.
 - **La disponibilidad de una plantilla se calcula en cada consulta** (no se guarda). Limitación y punto de mejora: con muchas plantillas o ítems cada listado repite el cálculo y no queda registro de cuándo ni por qué dejó de estar disponible.
-- **`share_token` sin usar.** `evaluation.evaluations.share_token` existe en el esquema, pero publicar no lo genera: HU-16 pide un link con `share_token` al publicar, y HU-16-2 y HU-16-3 (lista de correos y token único por invitado) hacen dudoso su uso. Decisión momentánea: no se genera por ahora. Limitación y punto de mejora: decidir en la Fase 4, al diseñar los links y las ejecuciones, si el token de cada invitado basta (y la columna se elimina) o si hace falta uno por evaluación.
-- **Ítem desactivado o vuelto privado dentro de evaluaciones publicadas.** Decisión: se permite, con un aviso al docente que indica cuántas evaluaciones publicadas y plantillas públicas lo usan. Las evaluaciones publicadas no cambian, porque apuntan a versiones fijas que nunca se modifican ni se borran (no existe «eliminar» un ítem y la FK de `design_items` impide borrar una versión en uso). Limitaciones y puntos de mejora: el aviso es informativo y no bloquea; no se notifica a quienes tienen evaluaciones o plantillas con ese ítem, ni se les dice cuáles son (solo cuántas); y como la ficha de una versión sigue las reglas de visibilidad del banco, si un ítem ajeno deja de estar disponible ya no se puede ver su detalle desde la evaluación de otro docente.
+- **`share_token` sin usar.** `evaluation.evaluations.share_token` existe en el esquema, pero publicar no lo genera: HU-16 pide un link con `share_token` al publicar, y HU-16-2 y HU-16-3 (lista de correos y token único por invitado) hacen dudoso su uso. Decisión momentánea: no se genera por ahora. **Actualización 27/11 y 15/12/2026 (HU-16-5):** el link se genera con cada ejecución, así que el `share_token` por evaluación deja de tener uso previsto; la columna se eliminó con la migración `005_ejecuciones_paso2.sql` (30/12/2026). Limitación y punto de mejora: decidir en la Fase 4, al diseñar los links y las ejecuciones, si el token de cada invitado basta (y la columna se elimina) o si hace falta uno por evaluación.
+- **Ítem desactivado o vuelto privado dentro de evaluaciones publicadas.** **Reemplazada el 27/11/2026 (HU-09-2): un ítem público ya no se puede desactivar ni volver privado; esta decisión queda solo como antecedente.** Decisión original: se permite, con un aviso al docente que indica cuántas evaluaciones publicadas y plantillas públicas lo usan. Las evaluaciones publicadas no cambian, porque apuntan a versiones fijas que nunca se modifican ni se borran (no existe «eliminar» un ítem y la FK de `design_items` impide borrar una versión en uso). Limitaciones y puntos de mejora: el aviso es informativo y no bloquea; no se notifica a quienes tienen evaluaciones o plantillas con ese ítem, ni se les dice cuáles son (solo cuántas); y como la ficha de una versión sigue las reglas de visibilidad del banco, si un ítem ajeno deja de estar disponible ya no se puede ver su detalle desde la evaluación de otro docente.
 
 ## 8. Advertencias
 - **Calidad de la transcripción:** en el audio A hay tramos ilegibles (01:07 a 01:09 y 00:51 a 00:54). Las historias de esos tramos pueden estar incompletas.
 - **Atribución de hablantes:** la diarización asigna un solo hablante por línea, así que dentro de un mismo turno puede haber frases de otra persona.
 - **Actor ambiguo:** en los audios "evaluador", "reclutador" y "docente" se usan casi como sinónimos. Los unifiqué en docente/reclutador, como en el Backlog.
+
+## 9. Refinamiento de la reunión del 27/11/2026
+
+El texto completo de cada historia está en `user-stories.md` v0.5. Origen `C-xx`: transcripción de la reunión y notas del autor. **Alta** y **Media** como en el resto del documento.
+
+| ID | Qué cambia | Explicitud | Origen |
+|---|---|---|---|
+| HU-06-2 | Las ayudas se señalan con un ícono «i» o con hover según el lugar | Media | C-01 |
+| HU-09-2 | Un ítem público no se desactiva ni se vuelve privado | Alta | C-02 |
+| HU-09-3 | Un ítem privado se elimina; si está en evaluaciones, un modal las muestra y permite quitarlo; no se elimina si alguna tiene ejecuciones | Alta | C-03 |
+| HU-13-2 a 13-4 | Edición sobre la misma vista, con el texto completo y guardar o descartar explícito | Alta | C-04 a C-06 |
+| HU-26-2 | Se quita el botón de historial y el de desactivar en públicos; el historial se conserva en la API | Alta | C-07 |
+| HU-37-2 | El ícono de «alternativa única» no parece una casilla marcada | Alta | C-08 |
+| HU-11-5 a 11-9 | Skills e ítems en un solo paso; skills sin ítems deshabilitadas, con su cantidad; ítems agregados salen de los disponibles; agregar todos los filtrados | Alta (11-7 Media) | C-09 a C-13 |
+| HU-11-10 | Si se edita un ítem agregado, la evaluación toma la versión nueva; desde los disponibles aparecen las dos | Alta | C-14 |
+| HU-11-11 a 11-14 | Ícono de arrastre, gráfico de barras, correctas por A–D en el resumen y paso «Resumen» sin acciones | Alta | C-15 a C-18 |
+| HU-11-15, 11-16 | Guardado automático en el constructor; «play» crea una ejecución y editar reanuda | Alta | C-19, C-20 |
+| HU-11-17 | Las skills de un rol propio no vienen preseleccionadas | Alta | C-21 |
+| HU-12-4 | Duración y reglas en la ejecución | Alta | C-22 |
+| HU-12-5 | «Publicada» deja de ser un estado; la evaluación se bloquea al crear la primera ejecución | Alta | C-23 |
+| HU-12-6, HU-38-2 | Plantillas con el diseño de las evaluaciones; «Mis roles» con modal e íconos | Alta | C-24, C-25 |
+| HU-16-5 | El link nace con cada ejecución | Alta | derivada de C-23 |
+
+## 10. Cierre del Sprint 2 (15/12/2026)
+
+**Qué quedó hecho** (el detalle, en `architecture/modules.md` §3 y en `code-guide-sprint-2.md`):
+
+- **Reglas de ítems y evaluaciones:** un ítem público no se desactiva ni se vuelve privado (HU-09-2); uno privado se elimina, y si está en evaluaciones un modal las lista y permite quitarlo (HU-09-3); «publicada» deja de ser un estado y la evaluación se bloquea al crear su primera ejecución (HU-12-5); la duración y las reglas pasan a la ejecución (HU-12-4); descartar se impide con ejecuciones abiertas (HU-33).
+- **Ejecuciones e invitados** (HU-16, HU-32, HU-33): crear, listar, ver, reprogramar, terminar y eliminar ejecuciones; invitados por correo con token único (solo se guarda su hash, se muestra una vez y se puede regenerar).
+- **Constructor:** armado con guardado automático, plantillas con el diseño de la evaluación, «Mis roles» en un modal y roles propios sin skills preseleccionadas.
+
+**Ajustes posteriores (21 al 30/12/2026):** el armado se rediseñó (las skills salen de los ítems, filtros plegables, tipos con ícono, sin desplazamiento de página); ver `sprint-3.md` §3.
+
+**Base de datos:** `005_ejecuciones_paso1.sql` (aditiva) y `005_ejecuciones_paso2.sql` (limpieza) quedaron aplicadas a la base compartida el 30/12/2026, cuando ya corría el código nuevo.

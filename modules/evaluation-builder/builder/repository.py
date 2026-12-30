@@ -83,15 +83,13 @@ def get_skill_levels(cur, skill_ids) -> dict:
     return {r["id"]: (r["min_level"], r["max_level"]) for r in cur.fetchall()}
 
 
-def insert_design(cur, role_profile_id, duration_minutes) -> dict:
-    cur.execute("INSERT INTO evaluation.designs (role_profile_id, duration_minutes) VALUES (%s, %s) RETURNING *",
-                (role_profile_id, duration_minutes))
+def insert_design(cur, role_profile_id) -> dict:
+    cur.execute("INSERT INTO evaluation.designs (role_profile_id) VALUES (%s) RETURNING *", (role_profile_id,))
     return cur.fetchone()
 
 
-def update_design(cur, design_id, role_profile_id, duration_minutes) -> None:
-    cur.execute("UPDATE evaluation.designs SET role_profile_id = %s, duration_minutes = %s WHERE id = %s",
-                (role_profile_id, duration_minutes, design_id))
+def update_design(cur, design_id, role_profile_id) -> None:
+    cur.execute("UPDATE evaluation.designs SET role_profile_id = %s WHERE id = %s", (role_profile_id, design_id))
 
 
 def replace_design_content(cur, design_id, skills: list, items: list) -> None:
@@ -117,13 +115,17 @@ def rename_evaluation(cur, evaluation_id, name) -> None:
 
 
 _EVALUATION_SQL = """
-SELECT e.id, e.owner_id, e.name, e.status, e.share_token, e.created_at, e.published_at, e.design_id,
-       d.role_profile_id, rp.name AS role_profile_name, d.duration_minutes,
+SELECT e.id, e.owner_id, e.name, CASE WHEN e.status = 'discarded' THEN 'discarded' ELSE 'draft' END AS status,
+       e.created_at, e.design_id, d.role_profile_id, rp.name AS role_profile_name,
        COALESCE((SELECT sum(v.estimated_minutes) FROM evaluation.design_items di
                  JOIN content.item_versions v ON v.id = di.item_version_id
                  WHERE di.design_id = d.id), 0)::int AS recommended_minutes,
        (SELECT count(*) FROM evaluation.design_items WHERE design_id = d.id)::int AS items_count,
-       (SELECT count(*) FROM evaluation.design_skills WHERE design_id = d.id)::int AS skills_count
+       (SELECT count(*) FROM evaluation.design_skills WHERE design_id = d.id)::int AS skills_count,
+       (SELECT count(*) FROM evaluation.executions x WHERE x.evaluation_id = e.id)::int AS executions_total,
+       (SELECT count(*) FROM evaluation.executions x WHERE x.evaluation_id = e.id AND x.ends_at > now())::int AS executions_open,
+       (SELECT count(*) FROM evaluation.executions x
+        WHERE x.evaluation_id = e.id AND x.starts_at <= now() AND x.ends_at > now())::int AS executions_active
 FROM evaluation.evaluations e
 JOIN evaluation.designs d ON d.id = e.design_id
 LEFT JOIN catalog.role_profiles rp ON rp.id = d.role_profile_id
@@ -137,20 +139,13 @@ def get_evaluation(cur, evaluation_id) -> dict | None:
 
 def list_evaluations(cur, owner_id, status) -> list[dict]:
     cur.execute(_EVALUATION_SQL + " WHERE e.owner_id = %s AND "
-                "((%s::text IS NULL AND e.status <> 'discarded') OR e.status = %s) "
-                "ORDER BY e.created_at DESC", (owner_id, status, status))
+                "(((%s::text IS NULL OR %s = 'draft') AND e.status <> 'discarded') OR (%s = 'discarded' AND e.status = 'discarded')) "
+                "ORDER BY e.created_at DESC", (owner_id, status, status, status))
     return cur.fetchall()
 
 
 def set_evaluation_status(cur, evaluation_id, status) -> None:
-    """Cambia el estado; al publicar registra la fecha de publicación."""
-    cur.execute("UPDATE evaluation.evaluations SET status = %s, "
-                "published_at = CASE WHEN %s = 'published' THEN now() ELSE published_at END WHERE id = %s",
-                (status, status, evaluation_id))
-
-
-def set_design_duration(cur, design_id, duration_minutes) -> None:
-    cur.execute("UPDATE evaluation.designs SET duration_minutes = %s WHERE id = %s", (duration_minutes, design_id))
+    cur.execute("UPDATE evaluation.evaluations SET status = %s WHERE id = %s", (status, evaluation_id))
 
 
 def get_design_skills(cur, design_id) -> list[dict]:
@@ -173,7 +168,12 @@ def get_design_items(cur, design_id, user_id) -> list[dict]:
         SELECT di.position, i.id AS item_id, v.id AS item_version_id, v.version, di.skill_id, s.code AS skill_code,
                v.type, v.level, v.estimated_minutes, v.statement,
                i.status = 'active' AS item_active, i.available_to_experts AS item_public,
-               i.created_by = %s AS is_mine
+               i.created_by = %s AS is_mine,
+               (SELECT round(avg(c.score), 1) FROM content.item_scores c WHERE c.item_version_id = v.id) AS average_score,
+               (SELECT count(*)::int FROM content.item_scores c WHERE c.item_version_id = v.id) AS scores_count,
+               (SELECT o.position FROM content.item_choice_options o
+                WHERE o.item_version_id = v.id AND o.is_correct LIMIT 1) AS correct_position,
+               (SELECT t.correct_answer FROM content.item_true_false t WHERE t.item_version_id = v.id) AS correct_answer
         FROM evaluation.design_items di
         JOIN content.item_versions v ON v.id = di.item_version_id
         JOIN content.items i ON i.id = v.item_id
@@ -205,7 +205,8 @@ SELECT i.id, v.id AS version_id, s.id AS skill_id, s.code AS skill_code, s.name 
        ds.skill_id IS NOT NULL AS skill_in_evaluation,
        CASE WHEN ds.skill_id IS NULL THEN NULL ELSE v.level BETWEEN ds.min_level AND ds.max_level END AS level_in_range,
        COALESCE(i.id = ANY(%(design_items)s::uuid[]), false) AS already_added,
-       count(*) OVER () AS total
+       count(*) OVER () AS total,
+       EXISTS (SELECT 1 FROM evaluation.discriminating_items m WHERE m.owner_id = %(user_id)s AND m.item_id = i.id) AS discriminating
 FROM content.items i
 JOIN catalog.skills s ON s.id = i.skill_id
 JOIN LATERAL (SELECT * FROM content.item_versions WHERE item_id = i.id ORDER BY version DESC LIMIT 1) v ON true
@@ -215,10 +216,13 @@ LEFT JOIN evaluation.design_skills ds ON ds.design_id = %(design_id)s AND ds.ski
 WHERE i.status = 'active'
   AND (i.available_to_experts OR i.created_by = %(user_id)s)
   AND (NOT %(only_rules)s OR (ds.skill_id IS NOT NULL AND v.level BETWEEN ds.min_level AND ds.max_level))
+  AND (NOT %(discriminating)s OR EXISTS (SELECT 1 FROM evaluation.discriminating_items m
+                                          WHERE m.owner_id = %(user_id)s AND m.item_id = i.id))
+  AND (NOT %(exclude_added)s OR NOT COALESCE(i.id = ANY(%(design_items)s::uuid[]), false))
   AND (%(skill_ids)s::uuid[] IS NULL OR i.skill_id = ANY(%(skill_ids)s::uuid[]))
   AND (%(min_level)s::int IS NULL OR v.level >= %(min_level)s)
   AND (%(max_level)s::int IS NULL OR v.level <= %(max_level)s)
-  AND (%(item_type)s::text IS NULL OR v.type = %(item_type)s)
+  AND (%(item_types)s::text[] IS NULL OR v.type = ANY(%(item_types)s))
   AND (%(q)s::text IS NULL OR v.statement ILIKE '%%' || %(q)s || '%%')
 ORDER BY {order}, i.id
 LIMIT %(limit)s OFFSET %(offset)s
@@ -246,10 +250,10 @@ def get_item_for_usage(cur, item_id) -> dict | None:
 
 
 def item_usage(cur, item_id) -> dict:
-    """En cuántas evaluaciones publicadas y plantillas públicas está alguna versión del ítem."""
+    """En cuántas evaluaciones (no descartadas) y plantillas públicas está alguna versión del ítem."""
     cur.execute(
         """
-        SELECT count(DISTINCT e.id) FILTER (WHERE e.status = 'published')::int AS published_evaluations,
+        SELECT count(DISTINCT e.id) FILTER (WHERE e.status <> 'discarded')::int AS evaluations,
                count(DISTINCT t.id) FILTER (WHERE t.visibility = 'public')::int AS public_templates
         FROM content.item_versions v
         JOIN evaluation.design_items di ON di.item_version_id = v.id
@@ -258,6 +262,42 @@ def item_usage(cur, item_id) -> dict:
         WHERE v.item_id = %s
         """, (item_id,))
     return cur.fetchone()
+
+
+def item_usage_of_owner(cur, item_id, owner_id) -> dict:
+    """Las evaluaciones (no descartadas) y plantillas DEL USUARIO que usan alguna versión del ítem, para quitarlo de ahí."""
+    cur.execute(
+        """
+        SELECT DISTINCT e.id, e.name,
+               EXISTS (SELECT 1 FROM evaluation.executions x WHERE x.evaluation_id = e.id) AS has_executions
+        FROM content.item_versions v
+        JOIN evaluation.design_items di ON di.item_version_id = v.id
+        JOIN evaluation.evaluations e ON e.design_id = di.design_id
+        WHERE v.item_id = %s AND e.owner_id = %s AND e.status <> 'discarded'
+        ORDER BY e.name
+        """, (item_id, owner_id))
+    evaluations = cur.fetchall()
+    cur.execute(
+        """
+        SELECT DISTINCT t.id, t.name, t.visibility
+        FROM content.item_versions v
+        JOIN evaluation.design_items di ON di.item_version_id = v.id
+        JOIN evaluation.templates t ON t.design_id = di.design_id
+        WHERE v.item_id = %s AND t.owner_id = %s ORDER BY t.name
+        """, (item_id, owner_id))
+    return {"mine_evaluations": evaluations, "mine_templates": cur.fetchall()}
+
+
+def available_skill_counts(cur, user_id) -> list[dict]:
+    """Cuántos ítems activos (públicos o del usuario) tiene cada skill: sirve para deshabilitar las que no tienen."""
+    cur.execute(
+        """
+        SELECT i.skill_id, count(*)::int AS items_count
+        FROM content.items i
+        WHERE i.status = 'active' AND (i.available_to_experts OR i.created_by = %s)
+        GROUP BY i.skill_id
+        """, (user_id,))
+    return cur.fetchall()
 
 
 def design_item_ids(cur, design_id) -> list:
@@ -273,8 +313,8 @@ def design_item_ids(cur, design_id) -> list:
 def copy_design(cur, design_id) -> dict:
     """Copia un diseño (reglas, skills e ítems) en uno nuevo e independiente."""
     cur.execute(
-        "INSERT INTO evaluation.designs (role_profile_id, duration_minutes) "
-        "SELECT role_profile_id, duration_minutes FROM evaluation.designs WHERE id = %s "
+        "INSERT INTO evaluation.designs (role_profile_id) "
+        "SELECT role_profile_id FROM evaluation.designs WHERE id = %s "
         "RETURNING *", (design_id,))
     nuevo = cur.fetchone()
     cur.execute("INSERT INTO evaluation.design_skills (design_id, skill_id, min_level, max_level) "
@@ -299,7 +339,7 @@ def update_template(cur, template_id, name, visibility) -> None:
 
 _TEMPLATE_SQL = """
 SELECT t.id, t.owner_id, u.name AS owner_name, t.name, t.visibility, t.created_at, t.updated_at, t.design_id,
-       d.role_profile_id, rp.name AS role_profile_name, d.duration_minutes,
+       d.role_profile_id, rp.name AS role_profile_name,
        (SELECT count(*) FROM evaluation.design_items WHERE design_id = d.id)::int AS items_count,
        (SELECT count(*) FROM evaluation.design_skills WHERE design_id = d.id)::int AS skills_count
 FROM evaluation.templates t
@@ -331,3 +371,88 @@ def delete_template(cur, template_id, design_id) -> None:
 def publish_items(cur, item_ids) -> None:
     """Deja disponibles para expertos (públicos) estos ítems del banco."""
     cur.execute("UPDATE content.items SET available_to_experts = true WHERE id = ANY(%s)", (item_ids,))
+
+
+# ---------- Ejecuciones e invitados (HU-16, HU-32, HU-33) ----------
+
+_EXECUTION_SQL = """
+SELECT x.id, x.evaluation_id, e.name AS evaluation_name, e.owner_id, x.name, x.starts_at, x.ends_at, x.duration_minutes,
+       x.shuffle_options, x.max_focus_losses, x.created_at,
+       CASE WHEN now() < x.starts_at THEN 'scheduled' WHEN now() < x.ends_at THEN 'active' ELSE 'closed' END AS state,
+       (SELECT count(*) FROM evaluation.execution_invitees WHERE execution_id = x.id)::int AS invitees_count
+FROM evaluation.executions x JOIN evaluation.evaluations e ON e.id = x.evaluation_id
+"""
+
+
+def insert_execution(cur, evaluation_id, name, starts_at, ends_at, duration_minutes, shuffle_options=False,
+                     max_focus_losses=None) -> dict:
+    cur.execute("INSERT INTO evaluation.executions (evaluation_id, name, starts_at, ends_at, duration_minutes, shuffle_options, "
+                "max_focus_losses) VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id",
+                (evaluation_id, name, starts_at, ends_at, duration_minutes, shuffle_options, max_focus_losses))
+    return get_execution(cur, cur.fetchone()["id"])
+
+
+def get_execution(cur, execution_id) -> dict | None:
+    cur.execute(_EXECUTION_SQL + " WHERE x.id = %s", (execution_id,))
+    return cur.fetchone()
+
+
+def list_executions(cur, owner_id, evaluation_id=None, state=None) -> list[dict]:
+    cur.execute("SELECT * FROM (" + _EXECUTION_SQL + " WHERE e.owner_id = %s AND (%s::uuid IS NULL OR x.evaluation_id = %s)) q "
+                "WHERE (%s::text IS NULL OR q.state = %s) ORDER BY q.starts_at DESC",
+                (owner_id, evaluation_id, evaluation_id, state, state))
+    return cur.fetchall()
+
+
+def update_execution(cur, execution_id, name, starts_at, ends_at, duration_minutes, shuffle_options, max_focus_losses) -> None:
+    cur.execute("UPDATE evaluation.executions SET name = %s, starts_at = %s, ends_at = %s, duration_minutes = %s, "
+                "shuffle_options = %s, max_focus_losses = %s WHERE id = %s",
+                (name, starts_at, ends_at, duration_minutes, shuffle_options, max_focus_losses, execution_id))
+
+
+def finish_execution(cur, execution_id) -> None:
+    cur.execute("UPDATE evaluation.executions SET ends_at = now() WHERE id = %s", (execution_id,))
+
+
+def delete_execution(cur, execution_id) -> None:
+    cur.execute("DELETE FROM evaluation.execution_invitees WHERE execution_id = %s", (execution_id,))
+    cur.execute("DELETE FROM evaluation.executions WHERE id = %s", (execution_id,))
+
+
+def list_invitees(cur, execution_id) -> list[dict]:
+    cur.execute("SELECT id, email, created_at FROM evaluation.execution_invitees WHERE execution_id = %s "
+                "ORDER BY created_at, email", (execution_id,))
+    return cur.fetchall()
+
+
+def invitee_emails(cur, execution_id) -> set:
+    cur.execute("SELECT lower(email) AS email FROM evaluation.execution_invitees WHERE execution_id = %s", (execution_id,))
+    return {r["email"] for r in cur.fetchall()}
+
+
+def insert_invitee(cur, execution_id, email, token_hash) -> dict:
+    cur.execute("INSERT INTO evaluation.execution_invitees (execution_id, email, token_hash) VALUES (%s, %s, %s) "
+                "RETURNING id, email, created_at", (execution_id, email, token_hash))
+    return cur.fetchone()
+
+
+def get_invitee(cur, execution_id, invitee_id) -> dict | None:
+    cur.execute("SELECT id, email, created_at FROM evaluation.execution_invitees WHERE execution_id = %s AND id = %s",
+                (execution_id, invitee_id))
+    return cur.fetchone()
+
+
+def set_invitee_token(cur, invitee_id, token_hash) -> None:
+    cur.execute("UPDATE evaluation.execution_invitees SET token_hash = %s WHERE id = %s", (token_hash, invitee_id))
+
+
+def delete_invitee(cur, invitee_id) -> None:
+    cur.execute("DELETE FROM evaluation.execution_invitees WHERE id = %s", (invitee_id,))
+
+
+def set_discriminating(cur, owner_id, item_id, value: bool) -> None:
+    if value:
+        cur.execute("INSERT INTO evaluation.discriminating_items (owner_id, item_id) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+                    (owner_id, item_id))
+    else:
+        cur.execute("DELETE FROM evaluation.discriminating_items WHERE owner_id = %s AND item_id = %s", (owner_id, item_id))

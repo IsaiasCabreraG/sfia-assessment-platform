@@ -22,7 +22,7 @@ interface Props {
   modo: "docente" | "validador";
   /** Botones propios del portal para el ítem abierto; `recargar` actualiza lista y detalle y `barra` es el lugar (arriba a la
    *  derecha del detalle) donde dibujar sus botones con icono, con un portal de React. */
-  acciones?: (item: ItemDetailData, recargar: () => void, abrir: (id: string) => void, barra: HTMLElement | null) => ReactNode;
+  acciones?: (item: ItemDetailData, recargar: () => void, abrir: (id: string) => void, barra: HTMLElement | null, ctl: ControlDetalle) => ReactNode;
   /** Cambia cuando otra pantalla crea ítems, para volver a consultar la lista. */
   version?: number;
 }
@@ -32,6 +32,9 @@ const ORDENES: [string, string][] = [
   ["recent", "Más recientes"], ["oldest", "Más antiguos"], ["score", "Mejor puntuados"], ["skill", "Skill"],
   ["level_asc", "Nivel (menor a mayor)"], ["level_desc", "Nivel (mayor a menor)"], ["time", "Tiempo (menor a mayor)"],
 ];
+
+/** Lo que el portal puede pedirle al detalle: reemplazarlo por un editor (HU-13-2) o cerrarlo tras eliminar el ítem (HU-09-3). */
+export interface ControlDetalle { alEditar: (editando: boolean) => void; alEliminado: () => void }
 
 export function ItemBrowser({ portal, modo, acciones, version = 0 }: Props) {
   const [skills, setSkills] = useState<Skill[]>([]);
@@ -45,6 +48,7 @@ export function ItemBrowser({ portal, modo, acciones, version = 0 }: Props) {
   const [lista, setLista] = useState<{ total: number; items: ItemSummary[] }>({ total: 0, items: [] });
   const [abierto, setAbierto] = useState<string | null>(null);
   const [detalle, setDetalle] = useState<ItemDetailData | null>(null);
+  const [editando, setEditando] = useState(false); // al editar, el detalle se reemplaza por el editor (HU-13-2)
   const [error, setError] = useState("");
 
   // Catálogos para los filtros.
@@ -80,6 +84,7 @@ export function ItemBrowser({ portal, modo, acciones, version = 0 }: Props) {
 
   const porCodigo = new Map(skills.map((s) => [s.code, s]));
   const recargar = () => { cargarLista(); cargarDetalle(); };
+  useEffect(() => setEditando(false), [abierto]);
   const cambiar = (campo: string, valor: string) => { setFiltros({ ...filtros, [campo]: valor }); setPagina(0); };
   const [barra, setBarra] = useState<HTMLElement | null>(null);
 
@@ -153,8 +158,8 @@ export function ItemBrowser({ portal, modo, acciones, version = 0 }: Props) {
           {detalle ? (
             <>
               <div className="panel-cabecera"><span className="barra-iconos" ref={setBarra} /></div>
-              <ItemDetail item={detalle} categoria={porCodigo.get(detalle.skill.code)?.category ?? null} />
-              {acciones?.(detalle, recargar, setAbierto, barra)}
+              {!editando && <ItemDetail item={detalle} categoria={porCodigo.get(detalle.skill.code)?.category ?? null} />}
+              {acciones?.(detalle, recargar, setAbierto, barra, { alEditar: setEditando, alEliminado: () => { setAbierto(null); setDetalle(null); cargarLista(); } })}
             </>
           ) : (
             <p className="suave">Elige un ítem de la lista para ver sus atributos.</p>

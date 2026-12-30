@@ -133,20 +133,23 @@ export interface EvaluationSkill {
   items_count: number;
 }
 
+/** HU-33: cuántas ejecuciones tiene una evaluación, cuántas siguen abiertas (programadas o en curso) y cuántas están en curso. */
+export interface ExecutionsSummary { total: number; open: number; active: number }
+
 export interface EvaluationSummary {
   id: string;
   name: string;
-  status: "draft" | "published" | "discarded";
+  status: "draft" | "discarded";
   created_at: string;
-  published_at: string | null;
-  duration_minutes: number | null;
+  /** Con ejecuciones la evaluación se bloquea: ya no se modifica (HU-12-5). */
+  locked: boolean;
+  executions: ExecutionsSummary;
   recommended_minutes: number;
   items_count: number;
   skills_count: number;
 }
 
 export interface EvaluationDetail extends Omit<EvaluationSummary, "items_count" | "skills_count"> {
-  share_token: string | null;
   role_profile: { id: string; name: string } | null;
   role_customized: boolean;
   skills: EvaluationSkill[];
@@ -168,6 +171,12 @@ export interface EvaluationItem {
   item_active: boolean;
   item_public: boolean;
   is_mine: boolean;
+  average_score: number | null; // puntuación de la versión fijada en la evaluación
+  scores_count: number;
+  /** Posición (1 a 4) de la opción correcta en alternativa única; para el resumen A–D (HU-11-13). */
+  correct_position: number | null;
+  /** Respuesta correcta en verdadero o falso. */
+  correct_answer: boolean | null;
 }
 
 /** Un ítem del banco que se puede agregar a la evaluación (versión vigente), con las marcas respecto de ella. */
@@ -189,6 +198,7 @@ export interface AvailableItem {
   skill_in_evaluation: boolean;
   level_in_range: boolean | null; // null = su skill no está en la evaluación
   already_added: boolean;
+  discriminating: boolean; // marca personal del docente (HU-35)
 }
 
 export interface TemplateSummary {
@@ -201,7 +211,32 @@ export interface TemplateSummary {
   blocked_items: { skill_code: string; item_id: string; reason: string }[] | null;
   skills_count: number;
   items_count: number;
-  duration_minutes: number | null;
+}
+
+export type ExecutionState = "scheduled" | "active" | "closed";
+
+export interface ExecutionSummary {
+  id: string;
+  evaluation_id: string;
+  evaluation_name: string;
+  name: string;
+  starts_at: string;
+  ends_at: string;
+  duration_minutes: number;
+  created_at: string;
+  state: ExecutionState;
+  invitees_count: number;
+  shuffle_options: boolean;
+  max_focus_losses: number | null;
+}
+
+export interface Invitee { id: string; email: string; created_at: string }
+export interface ExecutionDetail extends ExecutionSummary { invitees: Invitee[] }
+/** Un invitado recién creado o con token nuevo: el token se muestra una sola vez (solo se guarda su hash). */
+export interface InviteeWithToken extends Invitee {
+  token: string;
+  /** Correo de invitación armado con el link del token; `sent` es falso cuando el envío es simulado (sin SMTP) o falló (`error`). */
+  invitation?: { subject: string; html: string; text: string; sent: boolean; error: string | null };
 }
 
 export interface CustomRoleSummary { id: string; name: string; skills_count: number }

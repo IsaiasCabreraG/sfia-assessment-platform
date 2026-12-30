@@ -1,6 +1,6 @@
 # Sprint 1: guía del código
 
-> El Sprint 2 (constructor de evaluaciones) tiene su propia guía: `code-guide-sprint-2.md`.
+> El Sprint 2 (constructor de evaluaciones y ejecuciones) tiene su propia guía: `code-guide-sprint-2.md`, y el Sprint 3 (rendición, corrección y reportes), `code-guide-sprint-3.md`.
 
 Esta guía explica **qué hace cada archivo y cada función** del Sprint 1, y **por dónde pasa una acción** de punta a punta (por ejemplo, qué archivos y funciones se ejecutan cuando alguien inicia sesión o publica ítems).
 

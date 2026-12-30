@@ -1,29 +1,38 @@
 "use client";
 
-// Mis evaluaciones: borradores, publicadas y descartadas. De cada una se puede continuar (borrador), duplicar o descartar.
+// Mis evaluaciones: activas y descartadas. De cada una se puede crear una ejecución («play»), continuar editándola, ver su
+// resumen, duplicarla, guardarla como plantilla o descartarla (HU-11-14, HU-11-16). Con ejecuciones la evaluación se bloquea
+// (HU-12-5) y se muestra cuántas tiene y cuántas están en curso (HU-33).
 import { useConfirmar } from "../shared/useConfirmar";
 import { useCallback, useEffect, useState } from "react";
 import { api, consulta } from "../shared/api";
 import { Icono } from "../shared/Estrellas";
 import { BUILDER_URL } from "../shared/config";
 import { ErrorCarga } from "../shared/EstadoCarga";
-import type { EvaluationSummary } from "../shared/types";
+import type { EvaluationDetail, EvaluationSummary } from "../shared/types";
 import { useVigencia } from "../shared/useVigencia";
+import { DialogoPlantilla } from "./DialogoPlantilla";
 
 type Estado = EvaluationSummary["status"];
-const ESTADOS: [Estado, string][] = [["draft", "Borradores"], ["published", "Publicadas"], ["discarded", "Descartadas"]];
+const ESTADOS: [Estado, string][] = [["draft", "Activas"], ["discarded", "Descartadas"]];
 
-/** «90 min»: la duración fijada o, si todavía no se fijó, la recomendada (la suma de los minutos de los ítems). */
-function duracion(e: EvaluationSummary): string {
-  const minutos = e.duration_minutes ?? e.recommended_minutes;
-  return minutos ? `${minutos} min` : "—";
+/** «2 · 1 en curso»: cuántas ejecuciones tiene y cuántas están en curso. */
+function ejecuciones(e: EvaluationSummary): string {
+  const { total, active } = e.executions;
+  if (total === 0) return "—";
+  return active > 0 ? `${total} · ${active} en curso` : String(total);
 }
 
-export function ListaEvaluaciones({ alAbrir }: { alAbrir: (id: string | null) => void }) {
+interface Props { alAbrir: (id: string | null) => void; alEjecutar: (evaluationId: string) => void; alVerEjecuciones: (evaluationId: string, nombre: string) => void }
+
+export function ListaEvaluaciones({ alAbrir, alEjecutar, alVerEjecuciones }: Props) {
   const [confirmar, dialogoConfirmar] = useConfirmar();
   const [estado, setEstado] = useState<Estado>("draft");
   const [lista, setLista] = useState<EvaluationSummary[] | null>(null);
+  const [plantilla, setPlantilla] = useState<EvaluationDetail | null>(null);
+  const [aviso, setAviso] = useState("");
   const [error, setError] = useState("");
+  const [resaltada, setResaltada] = useState<string | null>(null);
 
   const nueva = useVigencia();
   const cargar = useCallback(() => {
@@ -32,15 +41,20 @@ export function ListaEvaluaciones({ alAbrir }: { alAbrir: (id: string | null) =>
       .then((r) => { if (vigente()) { setLista(r); setError(""); } })
       .catch((e) => { if (vigente()) setError(e.message); });
   }, [estado, nueva]);
-
   useEffect(() => { setLista(null); cargar(); }, [cargar]);
 
   const duplicar = async (e: EvaluationSummary) => {
     try {
       const nueva = await api<{ id: string }>("docente", `${BUILDER_URL}/evaluations/${e.id}/duplicate`, { method: "POST", body: {} });
-      alAbrir(nueva.id);
+      if (estado !== "draft") setEstado("draft");
+      cargar();
+      setResaltada(nueva.id);  // la copia aparece en la lista y brilla un instante; no se abre
+      setTimeout(() => setResaltada((r) => (r === nueva.id ? null : r)), 2800);
     } catch (err) { setError((err as Error).message); }
   };
+  useEffect(() => {
+    if (resaltada) document.getElementById(`evaluacion-${resaltada}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [resaltada, lista]);
 
   const descartar = async (e: EvaluationSummary) => {
     if (!await confirmar(`¿Descartar «${e.name}»? Dejará de aparecer entre las disponibles.`)) return;
@@ -48,6 +62,11 @@ export function ListaEvaluaciones({ alAbrir }: { alAbrir: (id: string | null) =>
       await api("docente", `${BUILDER_URL}/evaluations/${e.id}/discard`, { method: "POST", body: {} });
       cargar();
     } catch (err) { setError((err as Error).message); }
+  };
+
+  const guardarPlantilla = async (e: EvaluationSummary) => {
+    try { setAviso(""); setPlantilla(await api<EvaluationDetail>("docente", `${BUILDER_URL}/evaluations/${e.id}`)); }
+    catch (err) { setError((err as Error).message); }
   };
 
   return (
@@ -62,33 +81,51 @@ export function ListaEvaluaciones({ alAbrir }: { alAbrir: (id: string | null) =>
           <button key={e} className={estado === e ? "activa" : ""} aria-pressed={estado === e} onClick={() => setEstado(e)}>{texto}</button>
         ))}
       </div>
+      {aviso && <p className="ok">{aviso}</p>}
       {error && lista !== null && <p className="error">{error}</p>}
       {lista === null ? (error ? <ErrorCarga mensaje={error} alReintentar={() => { setError(""); cargar(); }} /> : <p className="suave">Cargando…</p>) : lista.length === 0 ? (
-        <p className="suave">No hay evaluaciones {estado === "draft" ? "en borrador" : estado === "published" ? "publicadas" : "descartadas"}.</p>
+        <p className="suave">No hay evaluaciones {estado === "draft" ? "activas" : "descartadas"}.</p>
       ) : (
         <ul className="lista-eval">
-          {/* Los atributos van en columnas alineadas (como una matriz, pero sin líneas) y cada evaluación sigue siendo una fila. */}
           <li className="fila-evaluacion cabecera-eval" aria-hidden="true">
-            <span>Evaluación</span><span>Skills</span><span>Ítems</span><span>Duración</span><span>Creada</span><span />
+            <span>Evaluación</span><span>Skills</span><span>Ítems</span><span>Ejecuciones</span><span>Creada</span><span />
           </li>
           {lista.map((e) => (
-            <li key={e.id} className="fila-evaluacion">
+            <li key={e.id} id={`evaluacion-${e.id}`} className={`fila-evaluacion ${resaltada === e.id ? "recien-creada" : ""}`}>
               <strong className="fila-evaluacion-nombre">{e.name}</strong>
               <span>{e.skills_count}</span>
               <span>{e.items_count}</span>
-              <span>{duracion(e)}</span>
+              <span>{ejecuciones(e)}</span>
               <span>{new Date(e.created_at).toLocaleDateString("es-CL")}</span>
               <div className="acciones">
-                <button className="icono-btn accion-ver" aria-label={e.status === "draft" ? "Continuar" : "Ver"} title={e.status === "draft" ? "Continuar editando" : "Ver"}
-                        onClick={() => alAbrir(e.id)}><Icono nombre={e.status === "draft" ? "continuar" : "ojo"} /></button>
+                {e.status === "draft" && (
+                  <button className="icono-btn accion-ejecutar" aria-label="Crear una ejecución" title={e.items_count === 0 ? "Agrega ítems para poder ejecutarla" : "Crear una ejecución"}
+                          disabled={e.items_count === 0} onClick={() => alEjecutar(e.id)}><Icono nombre="play" /></button>
+                )}
+                <button className="icono-btn accion-ejecuciones" aria-label="Ver sus ejecuciones" title={e.executions.total === 0 ? "Todavía no tiene ejecuciones" : "Ver sus ejecuciones"}
+                        disabled={e.executions.total === 0} onClick={() => alVerEjecuciones(e.id, e.name)}><Icono nombre="historial" /></button>
+                <button className="icono-btn accion-ver" aria-label={e.status === "draft" && !e.locked ? "Editar" : "Ver"}
+                        title={e.status === "draft" && !e.locked ? "Editar" : e.locked ? "Ver (tiene ejecuciones: no se puede modificar)" : "Ver"}
+                        onClick={() => alAbrir(e.id)}><Icono nombre={e.status === "draft" && !e.locked ? "editar" : "ojo"} /></button>
                 <button className="icono-btn accion-duplicar" aria-label="Duplicar" title="Duplicar" onClick={() => duplicar(e)}><Icono nombre="copiar" /></button>
+                <button className="icono-btn" aria-label="Guardar como plantilla" title="Guardar como plantilla" onClick={() => guardarPlantilla(e)}><Icono nombre="plantilla" /></button>
                 {e.status !== "discarded" && (
-                  <button className="icono-btn peligro" aria-label="Descartar" title="Descartar" onClick={() => descartar(e)}><Icono nombre="descartar" /></button>
+                  <button className="icono-btn peligro" aria-label="Descartar" title={e.executions.open > 0 ? "Tiene ejecuciones abiertas" : "Descartar"}
+                          disabled={e.executions.open > 0} onClick={() => descartar(e)}><Icono nombre="descartar" /></button>
                 )}
               </div>
             </li>
           ))}
         </ul>
+      )}
+      {plantilla && (
+        <DialogoPlantilla titulo="Guardar como plantilla" nombreInicial={plantilla.name} items={plantilla.items} textoGuardar="Guardar plantilla"
+          alCerrar={() => setPlantilla(null)}
+          alGuardar={async (nombre, visibilidad, hacerPublicos) => {
+            await api("docente", `${BUILDER_URL}/evaluations/${plantilla.id}/template`, {
+              method: "POST", body: { name: nombre, visibility: visibilidad, make_items_public: hacerPublicos } });
+            setAviso(`Plantilla «${nombre}» guardada (${visibilidad === "public" ? "pública" : "privada"}).`);
+          }} />
       )}
     </section>
   );

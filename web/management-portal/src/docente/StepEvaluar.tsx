@@ -7,7 +7,7 @@ import { NOMBRE_TIPO } from "../shared/ItemDetail";
 import type { Box, Level, RoleProfile, RoleProfileDetail, Skill } from "../shared/types";
 import { colorDe } from "../shared/categorias";
 import { NivelChip, Niveles } from "../shared/Niveles";
-import { Ayuda } from "../shared/Ayuda";
+import { AyudaI } from "../shared/Ayuda";
 import { Contador } from "../shared/Contador";
 import { Icono } from "../shared/Estrellas";
 import { IconoTipo } from "../shared/IconoTipo";
@@ -112,14 +112,15 @@ export function StepEvaluar({ skills, niveles, perfiles, boxes, setBoxes, cargar
                 <legend>Tipos de ítem</legend>
                 <div className="tipos-rejilla">
                   <span className="error aviso-tipos">{Object.keys(b.types).length === 0 ? "Marca al menos un tipo de ítem." : ""}</span>
-                  <span className="cab"><Ayuda texto={TEXTO_CANTIDAD}>Cantidad</Ayuda></span>
-                  <span className="cab ultima"><Ayuda texto={TEXTO_MINUTOS}>Tiempo (min)</Ayuda></span>
+                  <span className="cab">Cantidad <AyudaI texto={TEXTO_CANTIDAD} /></span>
+                  <span className="cab ultima">Tiempo (min) <AyudaI texto={TEXTO_MINUTOS} /></span>
                   {Object.entries(NOMBRE_TIPO).map(([tipo, nombre]) => (
                     <Fragment key={tipo}>
                       <label className="check fila-tipo">
                         <input type="checkbox" checked={tipo in b.types} onChange={() => alternarTipo(b, tipo)} />
+                        <strong>{nombre}</strong>
+                        <AyudaI texto={DESCRIPCION_TIPO[tipo]} />
                         <IconoTipo tipo={tipo} decorativo />
-                        <Ayuda texto={DESCRIPCION_TIPO[tipo]}>{nombre}</Ayuda>
                       </label>
                       {/* Los campos se dibujan siempre (ocultos si el tipo no está marcado) para que la fila no cambie de alto. */}
                       <Contador etiqueta={`Cantidad ${nombre}`} min={1} max={10} deshabilitado={!(tipo in b.types)} oculto={!(tipo in b.types)}

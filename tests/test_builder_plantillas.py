@@ -1,6 +1,7 @@
 """HU-12 y HU-12-2: plantillas (copia del diseño), visibilidad y disponibilidad."""
 from shared.db import connect
 from tests.conftest import make_user
+from tests.helpers import forzar_item
 from tests.samples import SAMPLES
 from tests.test_builder_evaluaciones import _borrador, _item, _put, _s, _sk
 
@@ -13,7 +14,7 @@ def _plantilla(builder_client, user, ev, visibilidad="private", confirmar=False,
 def _con_item(builder_client, content_client, user, skill, **item):
     """Evaluación en borrador con un ítem; devuelve (evaluación, (item_id, item_version_id))."""
     it = _item(content_client, user, skill, **item)
-    ev = _borrador(builder_client, user, [_sk(skill, 2, 5)], duration_minutes=40)
+    ev = _borrador(builder_client, user, [_sk(skill, 2, 5)])
     _put(builder_client, user, ev, item_version_ids=[_s(it[1])])
     return ev, it
 
@@ -23,7 +24,7 @@ def test_una_plantilla_es_una_copia_independiente_que_se_puede_usar_y_borrar(bui
     r = _plantilla(builder_client, docente, ev)
     assert r.status_code == 201, r.text
     t = r.json()
-    assert [(s["min_level"], s["max_level"]) for s in t["skills"]] == [(2, 5)] and t["duration_minutes"] == 40
+    assert [(s["min_level"], s["max_level"]) for s in t["skills"]] == [(2, 5)]
     assert [i["item_version_id"] for i in t["items"]] == [_s(it[1])] and len(t["skills"]) == 1
     _put(builder_client, docente, ev, name="Cambiada", item_version_ids=[])  # la evaluación sigue su camino
     assert builder_client.get(f"/templates/{t['id']}", headers=docente["headers"]).json()["items_count"] == 1
@@ -87,15 +88,14 @@ def test_un_item_desactivado_o_no_publico_deja_la_plantilla_no_disponible_hasta_
     t = _plantilla(builder_client, docente, ev, "public").json()
     usar = lambda user: builder_client.post(f"/templates/{t['id']}/use", headers=user["headers"], json={})
     visibles = lambda user: [x["id"] for x in builder_client.get("/templates", headers=user["headers"]).json()]
-    content_client.patch(f"/items/{it[0]}/status", json={"status": "inactive"}, headers=docente["headers"])
+    forzar_item(it[0], status="inactive")  # datos heredados: la API ya no desactiva ítems públicos (HU-09-2)
     assert t["id"] not in visibles(otro) and usar(otro).status_code == 404
     mia = next(x for x in builder_client.get("/templates", headers=docente["headers"]).json() if x["id"] == t["id"])
     assert mia["available"] is False and mia["blocked_items"][0]["reason"] == "inactivo"
     assert usar(docente).status_code == 400
-    content_client.patch(f"/items/{it[0]}/status", json={"status": "active"}, headers=docente["headers"])
+    forzar_item(it[0], status="active")
     assert t["id"] in visibles(otro) and usar(otro).status_code == 201  # al reactivarlo, vuelve sola
-    content_client.put(f"/items/{it[0]}", headers=docente["headers"], json={  # el autor lo vuelve privado al editarlo
-        "item": SAMPLES["single_choice"], "estimated_minutes": 10, "available_to_experts": False})
+    forzar_item(it[0], publico=False)  # heredado: ya no se puede volver privado por la API
     mia = next(x for x in builder_client.get("/templates", headers=docente["headers"]).json() if x["id"] == t["id"])
     assert t["id"] not in visibles(otro) and mia["available"] is False and mia["blocked_items"][0]["reason"] == "no público"
 
@@ -106,5 +106,5 @@ def test_validaciones_de_las_plantillas(builder_client, content_client, docente,
     assert _plantilla(builder_client, docente, ev, nombre="  ").status_code == 400
     t = _plantilla(builder_client, docente, ev).json()
     assert builder_client.put(f"/templates/{t['id']}", headers=docente["headers"], json={"visibility": "x"}).status_code == 400
-    r = builder_client.put(f"/templates/{t['id']}", headers=docente["headers"], json={"name": "Renombrada", "duration_minutes": 55})
-    assert r.status_code == 200 and r.json()["name"] == "Renombrada" and r.json()["duration_minutes"] == 55
+    r = builder_client.put(f"/templates/{t['id']}", headers=docente["headers"], json={"name": "Renombrada"})
+    assert r.status_code == 200 and r.json()["name"] == "Renombrada"

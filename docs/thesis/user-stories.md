@@ -3,8 +3,8 @@
 | Campo     | Valor                                                                                           |
 | --------- | ----------------------------------------------------------------------------------------------- |
 | Proyecto  | Plataforma de evaluación técnica y práctica para ingeniería de software basada en el marco SFIA |
-| Versión   | 0.4                                                                                             |
-| Fecha     | 25/11/2026                                                                                      |
+| Versión   | 0.6                                                                                             |
+| Fecha     | 30/12/2026                                                                                      |
 | Autor(es) | Isaías Cabrera                                                                                  |
 | Estado    | Borrador                                                                                        |
 
@@ -13,6 +13,10 @@
 > **Versión 0.2:** integra el refinamiento del Sprint 1 (`refinamiento-sprint-1.md`) y el alcance del Sprint 2 (`sprint-2.md`), que salen de los audios del 30-10 y 06-11-2026. Los refinamientos van bajo cada historia con código `HU-NN-n` y su explicitud (**Alta**: dicho y acordado; **Media**: discutido y aceptado, pero actor o propósito inferidos). El origen `A-xx` es el audio del 30-10 y `B-xx` el del 06-11 (detalle y timestamps en `historias_de_usuario_audios.md`). Las historias nuevas llevan códigos provisorios (HU-32 a HU-38) y aún no tienen RF. HU-34 y HU-35 quedan fuera de ambos sprints.
 
 > **Versión 0.3 (25/11/2026):** registra cómo quedó implementado el refinamiento del Sprint 1. En cada refinamiento, la frase **Implementado** describe lo que se construyó y, cuando difiere de los audios, prevalece sobre ellos (por ejemplo, HU-04-5 pasó de «al menos 3 criterios» a «4 criterios» y HU-27-2 se resolvió con un panel en lugar de un modal). Se agregan HU-04-7, HU-06-4, HU-06-5, HU-08-2 y HU-38, que son decisiones del autor al implementar. Quedan diferidas HU-06-3, HU-36 y HU-38; sus limitaciones están en `sprint-1.md`.
+
+> **Versión 0.5 (15/12/2026):** integra la reunión del 27/11/2026 (código de origen `C-xx`; transcripción y notas del autor). Agrega 28 refinamientos sobre historias existentes (HU-06-2, HU-09-2 y 09-3, HU-11-5 a 11-17, HU-12-4 a 12-6, HU-13-2 a 13-4, HU-16-5, HU-17-2, HU-18-2, HU-22-2, HU-26-2, HU-37-2 y HU-38-2) y dos historias nuevas (HU-39 y HU-40). Los tramos dudosos de la transcripción (17:06–17:34 y 56:51–57:32) los escuchó el autor. A futuro, sin historia: elegir el idioma al generar (por ahora los ítems son estáticos y solo en español) y la descripción de cada nivel de responsabilidad por skill.
+
+> **Versión 0.6 (30/12/2026):** registra cómo quedó implementado el Sprint 3 (rendición, corrección y reportes: HU-17 a HU-20, HU-22 a HU-24, HU-32 a HU-35, HU-39 y HU-40) y los ajustes del Sprint 2. Cada historia lleva una frase **Implementado (Sprint 3)** que, cuando difiere de lo pedido, prevalece. HU-21 queda fuera del alcance. Las decisiones tomadas al implementar sin estar en los documentos están en `sprint-3.md` §3.
 
 **Criterios del v0.1 que cambian**
 
@@ -26,8 +30,13 @@
 | Supuesto S-4 (Sprint 2) | El link no caduca | Cada ejecución tiene fecha de inicio y cierre (HU-16-4) |
 | Supuesto S-6 (Sprint 2) | La plantilla es privada | Plantillas públicas o privadas (HU-12-2) |
 | Pendiente CP-05 (Sprint 2) | Quién abre un link compartido | Lista de correos y token único (HU-16-2, HU-16-3) |
+| HU-09 y `sprint-2.md` §7 | Se puede desactivar o volver privado un ítem usado, con un aviso | Un ítem público no se desactiva ni se vuelve privado (HU-09-2); uno privado se elimina con un modal (HU-09-3) |
+| HU-11-4 | La duración total es una regla de la evaluación | La duración y las demás reglas van en la ejecución (HU-12-4) |
+| HU-12 y HU-12-3 | Estados borrador, publicada y descartada; «publicar» | «Publicada» deja de ser un estado: la evaluación se bloquea al crear su primera ejecución (HU-12-5) |
+| HU-16 | Al publicar se genera el link con `share_token` | El link se genera con cada ejecución (HU-16-5) |
+| HU-26, criterio del historial | La ficha del ítem muestra el historial de versiones | Se quita el botón; el historial se conserva en la API (HU-26-2) |
 
-**Fuera del Sprint 2:** rendir la evaluación (HU-17 a HU-19), corrección (HU-20 a HU-23) y reportes (HU-24).
+**Sprint 3:** rendir la evaluación (HU-17 a HU-19), corrección (HU-20 a HU-23) y reportes (HU-24), implementados (ver `sprint-3.md`).
 
 > Los refinamientos posteriores de los audios sobre HU-19, HU-21 y HU-24 (HU-19-2, HU-21-2, HU-24-2 a HU-24-4) no se integraron aquí; siguen solo en `historias_de_usuario_audios.md`.
 
@@ -152,7 +161,7 @@
 
 **Refinamientos (audios del 30-10 y 06-11, y decisiones del autor al implementar):**
 - **HU-06-2** Como docente/reclutador quiero una explicación o un ejemplo al pasar el cursor sobre cada tipo de ítem, sobre «Cantidad» y sobre «Tiempo (min)» del formulario de generación, para entender qué configuro. *(Explicitud: Alta; origen A-03)*
-  - *Qué cambia:* Pensado para quien solo es reclutador. **Implementado** como texto subrayado con puntos que muestra el tooltip al pasar el cursor (o al enfocarlo con el teclado). «Cantidad» y «Tiempo (min)» son títulos de columna que aparecen una sola vez, y cada tipo se muestra con su icono. Primero se probó un ícono «i»; se prefirió el hover.
+  - *Qué cambia:* Pensado para quien solo es reclutador. **Reunión del 27/11/2026 (C-01; Media):** hay que señalar que existe una ayuda, y la forma depende del lugar. Un ícono «i» junto a los títulos de campo cuya explicación es un concepto («Cantidad», «Tiempo (min)» y cada tipo de ítem del formulario de generación); solo hover en lo que ya se entiende y necesita una aclaración corta (etiquetas «Privado» e «Inactivo», minutos, estrella tachada, botones con ícono y rango de niveles). La «i» se abre con hover, con el foco del teclado o con clic. Pendiente de implementar y de catalogar las ayudas del constructor y de los demás portales. **Implementado** como texto subrayado con puntos que muestra el tooltip al pasar el cursor (o al enfocarlo con el teclado). «Cantidad» y «Tiempo (min)» son títulos de columna que aparecen una sola vez, y cada tipo se muestra con su icono. Primero se probó un ícono «i»; se prefirió el hover.
 - **HU-06-3** Como docente/reclutador quiero que el sistema me recomiende qué tipos de ítem son pertinentes para cada skill y nivel (por ejemplo en negrita), y poder generar otros bajo mi propio riesgo, para no pedir preguntas sin sentido. *(Explicitud: Alta; origen A-06)*
   - *Qué cambia:* Surge de un coding challenge de debugging poco razonable generado para una skill de diseño. **Diferida: queda como limitación** (ver `sprint-1.md`). El sistema no recomienda ni restringe los tipos por skill y nivel; el docente/reclutador es responsable de elegir tipos pertinentes. Una recomendación real requeriría una tabla por categoría de skill y nivel definida por un experto, o una consulta previa a la IA; ninguna está definida.
 - **HU-06-4** Como docente/reclutador quiero añadir al formulario las skills de uno o varios roles SFIA, viendo los roles por familia y las skills core y related de cada uno por separado y marcando las que quiero, para armar lo que evalúo sin añadir las skills una a una. *(Explicitud: Alta; decisión del autor, relacionada con HU-11-2 y HU-11-3 del Sprint 2)*
@@ -208,6 +217,12 @@
 - Un ítem está activo o inactivo.
 - Un ítem activo se puede mostrar y usar, sin requerir validación de un experto.
 
+**Refinamientos (reunión del 27/11/2026):**
+- **HU-09-2** Como docente/reclutador quiero que un ítem público no se pueda desactivar ni volver privado, para no dejar sin ítems a las evaluaciones y plantillas que lo usan. *(Explicitud: Alta; origen C-02)*
+  - *Qué cambia:* **Reemplaza la decisión de `sprint-2.md` §7**, que permitía desactivarlo con un aviso. Solo los ítems privados se desactivan. Quien quiera cambiar un ítem público hace una copia privada. La base de pruebas no tiene ítems públicos e inactivos.
+- **HU-09-3** Como docente/reclutador quiero eliminar un ítem privado y, si está en evaluaciones, ver cuáles son y quitarlo de ellas desde el mismo aviso, para mantener el control de mis ítems. *(Explicitud: Alta (decisión del autor, 15/12/2026); origen C-03)*
+  - *Qué cambia:* Hoy no existe «eliminar». Un modal lista las evaluaciones que usan el ítem y permite quitarlo ahí mismo. Si alguna de ellas tiene ejecuciones (ya no se puede modificar), el ítem no se elimina y el modal solo muestra las evaluaciones.
+
 ### HU-10 Contar con distintos tipos de ítem
 
 **Requisito:** RF-10
@@ -260,7 +275,11 @@ HU-15 se fusionó en HU-26: guardar el ítem modificado en el banco personal es 
 - Al guardar elijo si el ítem queda disponible para expertos (una copia parte privada). La disponibilidad es del ítem y vale para todas sus versiones. *(de HU-15)*
 - Si el ítem es de otro docente, se crea una copia mía (ítem nuevo, versión 1, con referencia al original) y el original no cambia. *(de HU-15)*
 - Reconozco mis ítems privados en el banco por la marca «Privado» (una copia propia parte privada). El filtro «Solo mis ítems» se quitó de la interfaz por decisión del autor (26/11/2026): privado ya indica que es mío; la API conserva `mine`. *(de HU-15)*
-- Puedo ver el historial de versiones de un ítem, con su origen, fecha y puntuación.
+- Puedo ver el historial de versiones de un ítem, con su origen, fecha y puntuación. *(La interfaz ya no tiene el botón de historial por HU-26-2; el historial se conserva en la API.)*
+
+**Refinamientos (reunión del 27/11/2026):**
+- **HU-26-2** Como docente/reclutador quiero que la barra de herramientas de la ficha de un ítem tenga solo acciones sobre el ítem, para que no desentone. *(Explicitud: Alta (el historial se conserva en la API por decisión del autor, 15/12/2026); origen C-07; nota del autor)*
+  - *Qué cambia:* Se quitan el botón de historial (no es una acción sobre el ítem) y el de desactivar en los ítems públicos (HU-09-2). Se rediseña la barra.
 
 ### HU-27 Revisar los borradores antes de publicarlos
 
@@ -371,11 +390,19 @@ HU-15 se fusionó en HU-26: guardar el ítem modificado en el banco personal es 
 
 **Implementado:** en el banco y en la revisión de borradores, cada ítem muestra su tipo con un icono de color (12 `.svg` propios en `public/icons/`) y su nivel como una celda con el color de la categoría de la skill, con menos texto en cada fila. El Paso 1 usa los mismos iconos.
 
+**Refinamientos (reunión del 27/11/2026):**
+- **HU-37-2** Como docente/reclutador quiero que el ícono del tipo «alternativa única» no parezca una casilla marcada, para no confundirlo con una selección. *(Explicitud: Alta; origen C-08)*
+  - *Qué cambia:* El ícono del tipo se mueve a la derecha de la fila.
+
 ### HU-38 Guardar un rol propio con las skills elegidas *(nueva, Sprint 2)*
 
 **Como** docente/reclutador, **quiero** guardar las skills que elegí como un rol personalizado, **para** reutilizarlo después sin volver a elegirlas.
 
 *(Explicitud: Alta; decisión del autor al implementar HU-06-4. Diferida del Sprint 1 (requería almacenamiento nuevo: a quién pertenece el rol, si se comparte, si se edita o se borra); se incluye en el Sprint 2 junto con HU-11-3 y HU-12-2, que resuelven el mismo almacenamiento. Código provisorio, sin RF.)*
+
+**Refinamientos (reunión del 27/11/2026):**
+- **HU-38-2** Como docente/reclutador quiero editar mis roles en un modal, con íconos para editar y borrar, para gestionarlos como el resto de la lista. *(Explicitud: Alta; origen C-25 (nota del autor))*
+  - *Qué cambia:* Mejora «Mis roles» del portal.
 
 ## 4. Constructor de evaluaciones
 
@@ -402,6 +429,34 @@ HU-15 se fusionó en HU-26: guardar el ítem modificado en el banco personal es 
 - **HU-11-4** Como docente/reclutador quiero configurar la duración total de la prueba, con la suma de los minutos de sus ítems como valor recomendado y libertad para subirla o bajarla (con un aviso si baja de esa suma), para ajustarla a mi caso. *(Explicitud: Media; origen B-07)*
   - *Qué cambia:* Decisión del autor (25/11/2026): reemplaza «no bajar de la definida por el sistema» por un aviso al bajar de la suma. Se relaciona con la pregunta al cliente sobre el tiempo máximo global.
 
+**Refinamientos (reunión del 27/11/2026):**
+- **HU-11-5** Como docente/reclutador quiero elegir las skills y los ítems en un solo paso, con la selección de skills plegable, para no ir y volver entre pasos. *(Explicitud: Alta; origen C-09)*
+  - *Qué cambia:* Reemplaza el criterio 3 de HU-11 («se cambian las reglas en el paso 1»): las reglas quedan reducidas al nombre y el resto pasa a la ejecución (HU-12-4).
+- **HU-11-6** Como docente/reclutador quiero que las skills sin ítems disponibles aparezcan oscurecidas y no se puedan seleccionar, para no elegir una skill que no puedo evaluar. *(Explicitud: Alta; origen C-10)*
+  - *Qué cambia:* 
+- **HU-11-7** Como docente/reclutador quiero ver cuántos ítems tiene disponibles cada skill, para saber con qué cuento antes de elegirla. *(Explicitud: Media; origen C-11)*
+  - *Qué cambia:* La ubicación del número quedó abierta.
+- **HU-11-8** Como docente/reclutador quiero que un ítem que agregué desaparezca de la lista de disponibles, para no ver ni agregar dos veces lo mismo. *(Explicitud: Alta; origen C-12)*
+  - *Qué cambia:* Reemplaza la marca de «ya agregado» en la lista.
+- **HU-11-9** Como docente/reclutador quiero agregar de una vez todos los ítems que cumplen los filtros, sin duplicar los que ya están, para armar la evaluación más rápido. *(Explicitud: Alta; origen C-13)*
+  - *Qué cambia:* 
+- **HU-11-10** Como docente/reclutador quiero que, si edito un ítem que ya está en la evaluación, la evaluación quede con la versión nueva, y que si lo edito desde los disponibles aparezcan el original y la versión nueva sin cambiar la evaluación, para saber siempre qué versión se usa. *(Explicitud: Alta (confirmada por el autor al escuchar el tramo 56:51–57:32); origen C-14)*
+  - *Qué cambia:* La versión nueva es privada, salvo que el docente la publique (HU-13).
+- **HU-11-11** Como docente/reclutador quiero arrastrar los ítems con un ícono de puntos, no con una flecha, para reconocer que se pueden mover. *(Explicitud: Alta; origen C-15)*
+  - *Qué cambia:* 
+- **HU-11-12** Como docente/reclutador quiero ver el gráfico de ítems por nivel de responsabilidad como barras, para leer frecuencias y no una tendencia. *(Explicitud: Alta; origen C-16)*
+  - *Qué cambia:* Reemplaza el gráfico de líneas.
+- **HU-11-13** Como docente/reclutador quiero ver en el resumen cuántas respuestas correctas hay en A, B, C y D, para detectar un sesgo en mi selección. *(Explicitud: Alta; origen C-17)*
+  - *Qué cambia:* 
+- **HU-11-14** Como docente/reclutador quiero que el último paso se llame «Resumen» y no tenga acciones, para que solo sirva para revisar. *(Explicitud: Alta; origen C-18)*
+  - *Qué cambia:* Duplicar, descartar y guardar como plantilla pasan a la lista de evaluaciones.
+- **HU-11-15** Como docente/reclutador quiero que el constructor guarde de forma automática, sin botón de guardar, para no perder lo que hago. *(Explicitud: Alta; origen C-19)*
+  - *Qué cambia:* Se evita mezclar guardado implícito y explícito; la edición de un ítem sí se confirma (HU-13-4).
+- **HU-11-16** Como docente/reclutador quiero que en la lista de evaluaciones el «play» lleve a crear una ejecución y un botón de editar reanude la evaluación, para distinguir usar de seguir armando. *(Explicitud: Alta; origen C-20)*
+  - *Qué cambia:* El «play» queda para crear ejecuciones (HU-32).
+- **HU-11-17** Como docente/reclutador quiero que al añadir skills desde un rol propio no vengan preseleccionadas, y elegirlas como desde un rol SFIA, para armar la evaluación a mi medida. *(Explicitud: Alta; origen C-21; nota del autor)*
+  - *Qué cambia:* Corrige un fallo: hoy vienen activadas.
+
 ### HU-12 Guardar como plantilla o publicar
 
 **Requisito:** RF-12
@@ -420,6 +475,14 @@ HU-15 se fusionó en HU-26: guardar el ítem modificado en el banco personal es 
 - **HU-12-3** Como docente/reclutador quiero que una evaluación pase por los estados borrador, lista/publicada y descartada, y poder descartarla para que deje de aparecer entre las disponibles, para ordenar mi trabajo. *(Explicitud: Alta; origen A-30, A-32)*
   - *Qué cambia:* Una evaluación publicada no se edita; si cambio algo es otra evaluación. Los estados son de la evaluación; la ejecución es otra cosa (ver HU-32).
 
+**Refinamientos (reunión del 27/11/2026):**
+- **HU-12-4** Como docente/reclutador quiero definir la duración y las demás reglas (por ejemplo, los intentos) en cada ejecución, y que la evaluación sea solo su estructura (nombre e ítems), para reutilizarla en contextos distintos. *(Explicitud: Alta; origen C-22)*
+  - *Qué cambia:* **Reemplaza HU-11-4** (la duración total como regla de la evaluación). Pendiente decidir qué reglas se configuran en la ejecución.
+- **HU-12-5** Como docente/reclutador quiero que la evaluación se bloquee al crear su primera ejecución, con un aviso, para no cambiar una prueba que ya se está usando. *(Explicitud: Alta (decisión del autor, 15/12/2026); origen C-23)*
+  - *Qué cambia:* **Reemplaza el estado «publicada» de HU-12-3 y el criterio «puedo publicar» de HU-12.** Quedan borrador (con guardado automático) y descartada. Una evaluación con ejecuciones se cambia duplicándola.
+- **HU-12-6** Como docente/reclutador quiero ver las plantillas con el mismo diseño que las evaluaciones, para reconocerlas igual. *(Explicitud: Alta; origen C-24; nota del autor)*
+  - *Qué cambia:* Hoy se ven como una matriz.
+
 ### HU-13 Modificar un ítem manualmente
 
 **Requisito:** RF-13
@@ -433,6 +496,14 @@ HU-15 se fusionó en HU-26: guardar el ítem modificado en el banco personal es 
 - Lo que guardo cumple las mismas reglas que lo generado (por ejemplo, los pesos de la rúbrica suman 100).
 - Mis cambios se guardan como una versión nueva del ítem (HU-26). Si el ítem es de otro docente, se guardan como una copia mía y el original no cambia (HU-15).
 - Al guardar decido de nuevo si el ítem queda disponible para expertos.
+
+**Refinamientos (reunión del 27/11/2026):**
+- **HU-13-2** Como docente/reclutador quiero que al editar un ítem la misma vista se vuelva editable, sin repetir el formulario debajo, para ver y cambiar el ítem en el mismo lugar. *(Explicitud: Alta; origen C-04; nota del autor)*
+  - *Qué cambia:* Al apretar el lápiz no se abre un formulario aparte.
+- **HU-13-3** Como docente/reclutador quiero ver el texto completo de cada campo al editar (por ejemplo, las alternativas), sin barra de desplazamiento, para revisar lo que escribo. *(Explicitud: Alta; origen C-05)*
+  - *Qué cambia:* Los campos crecen con su contenido.
+- **HU-13-4** Como docente/reclutador quiero guardar la edición como versión nueva o descartarla de forma explícita, para no guardar cambios sin querer. *(Explicitud: Alta; origen C-06)*
+  - *Qué cambia:* A diferencia del constructor, que guarda solo (HU-11-15), la edición de un ítem solo se guarda al confirmar.
 
 ### HU-14 Regenerar un ítem con un nuevo contexto
 
@@ -473,11 +544,17 @@ HU-15 se fusionó en HU-26: guardar el ítem modificado en el banco personal es 
 - **HU-16-4** Como docente/reclutador quiero que cada ejecución tenga siempre fecha de inicio y de cierre, y poder reprogramarlas, para controlar cuándo se puede rendir. *(Explicitud: Alta; origen B-03)*
   - *Qué cambia:* **Contradice el supuesto S-4 del Sprint 2** ("el link no caduca"). Responde la pregunta al cliente sobre apertura y cierre automáticos.
 
+**Refinamientos (reunión del 27/11/2026):**
+- **HU-16-5** Como docente/reclutador quiero que el link se genere con cada ejecución y no al publicar, para que cada invitado reciba el de su ejecución. *(Explicitud: Alta (decisión del autor, 15/12/2026); origen derivada de C-23)*
+  - *Qué cambia:* **Reemplaza el criterio «al publicar se genera un link con un `share_token`» de HU-16.** El `share_token` por evaluación deja de tener uso previsto; falta decidir si se elimina la columna.
+
 ### HU-32 Crear y comparar ejecuciones de una evaluación *(nueva, Sprint 2, propuesta)*
 
 **Como** docente/reclutador, **quiero** crear varias ejecuciones de una misma evaluación publicada (grupos o fechas distintas), independientes y en paralelo, ver cuántas personas han respondido en cada una y compararlas, **para** reutilizar la evaluación sin duplicarla.
 
 *(Explicitud: Alta; origen A-31, B-01. Código provisorio, no tiene RF asociado todavía.)*
+
+**Implementado (Sprint 3):** cada ejecución tiene sus fechas, duración, reglas e invitados; la lista se filtra por estado y por evaluación, y cada ejecución tiene un botón «Datos» con cuántos comenzaron, entregaron y faltan por revisar, el puntaje medio y, por pregunta, el tiempo medio usado y el puntaje medio. «Comparar ejecuciones» muestra las de una evaluación lado a lado.
 
 ### HU-33 Ver si una evaluación tiene ejecuciones activas *(nueva, Sprint 2, propuesta)*
 
@@ -488,17 +565,23 @@ HU-15 se fusionó en HU-26: guardar el ítem modificado en el banco personal es 
 
 *(Explicitud: Media; origen B-02. Código provisorio.)*
 
+**Implementado:** la evaluación se bloquea al crear su primera ejecución y se abre en solo lectura; «Mis evaluaciones» muestra cuántas ejecuciones tiene y un botón lleva a su lista.
+
 ### HU-34 Generar una nueva ejecución para una persona específica *(nueva, posterior)*
 
 **Como** docente/reclutador, **quiero** generar una nueva ejecución para una persona específica, **para** que pueda rendir de nuevo si tuvo un problema.
 
 *(Explicitud: Alta; origen B-06. Código provisorio, sin RF. Depende de la ejecución de evaluaciones (HU-17 a HU-19), por eso queda fuera del Sprint 1 y del Sprint 2.)*
 
+**Implementado (Sprint 3):** «Repetir» crea una ejecución nueva para esa persona, con las mismas reglas y su propio token; los resultados anteriores se conservan.
+
 ### HU-35 Marcar y filtrar preguntas discriminantes *(nueva, posterior)*
 
 **Como** docente/reclutador, **quiero** marcar y filtrar las preguntas discriminantes (las que separan bien a los buenos seleccionados) al armar una evaluación, **para** elegir mejores preguntas.
 
 *(Explicitud: Media; origen B-08. Código provisorio, sin RF. Es futuro: hoy no hay datos de resultados para calcularlo. Fuera del Sprint 1 y del Sprint 2.)*
+
+**Implementado (Sprint 3):** el docente marca ítems como discriminantes con un ícono de marcador (marca personal) y los filtra con «Solo discriminantes» al armar. La marca es manual: no se calcula a partir de los resultados.
 
 ## 5. Runtime
 
@@ -511,6 +594,12 @@ HU-15 se fusionó en HU-26: guardar el ítem modificado en el banco personal es 
 **Criterios de aceptación:**
 - Al abrir el link compartido puedo iniciar la sesión de evaluación.
 
+**Refinamientos (reunión del 27/11/2026):**
+- **HU-17-2** Como alumno/postulante quiero entrar con mi nombre y mi token, y que el link que me enviaron ya traiga el token, para empezar rápido. *(Explicitud: Alta; origen C-26)*
+  - *Qué cambia:* Se mantiene la opción de escribir el token a mano.
+
+**Implementado (Sprint 3):** el postulante abre el link, que ya trae el token, o escribe el token a mano; ingresa su nombre completo y acepta las condiciones. Cada invitado tiene un solo intento.
+
 ### HU-18 Rendir los ítems de uno en uno con timer
 
 **Requisito:** RF-18
@@ -521,6 +610,12 @@ HU-15 se fusionó en HU-26: guardar el ítem modificado en el banco personal es 
 - La sesión muestra un ítem a la vez.
 - Se muestra un timer en tiempo real durante la sesión.
 
+**Refinamientos (reunión del 27/11/2026):**
+- **HU-18-2** Como alumno/postulante quiero poder volver a un ítem anterior y ver marcados en verde los que ya respondí, para controlar mi avance. *(Explicitud: Alta; origen C-27)*
+  - *Qué cambia:* Pendiente decidir cómo se combina con un tiempo global o por ítem.
+
+**Implementado (Sprint 3):** un ítem a la vez con un índice de preguntas; el tiempo es global por ejecución y lo lleva el servidor (sin WebSocket); al vencer la sesión se cierra sola. Se puede volver a cualquier ítem, y las respondidas se ven en verde. Al entregar, un diálogo muestra un cuadrito por pregunta (verde respondida, ámbar sin responder).
+
 ### HU-19 Conservar mis intentos y respuestas
 
 **Requisito:** RF-19
@@ -530,6 +625,24 @@ HU-15 se fusionó en HU-26: guardar el ítem modificado en el banco personal es 
 **Criterios de aceptación:**
 - Mis respuestas quedan guardadas.
 - Mis intentos quedan registrados.
+
+**Implementado (Sprint 3):** cada respuesta se guarda sola al cambiarla; se registran el tiempo usado y los cambios de cada ítem; al recargar se retoma con el mismo token.
+
+### HU-39 Orden de las alternativas independiente del ítem *(nueva, posterior)*
+
+**Como** docente/reclutador, **quiero** que el orden de las alternativas sea independiente del ítem y pueda variar en cada ejecución, **para** que la posición no sea parte de la pregunta.
+
+*(Explicitud: Media; origen C-29, 12:47–14:29. Código provisorio, sin RF. Se habló de dejarlo para el futuro. Afecta el balance de HU-04-2 y las opciones que dependen de otras, como «todas las anteriores».)*
+
+**Implementado (Sprint 3):** la ejecución puede mostrar las alternativas en otro orden, igual para todos sus invitados (`shuffle_options`). El control se quitó del portal el 30/12/2026: por defecto no se desordena.
+
+### HU-40 Detectar el cambio de pestaña o de foco *(nueva, por investigar)*
+
+**Como** docente/reclutador, **quiero** detectar si quien rinde cambia de pestaña o de foco (por ejemplo, avisando que perderá la evaluación), **para** que se concentre en la pregunta.
+
+*(Explicitud: Media; origen C-30, 1:03:02–1:04:23. Código provisorio, sin RF. Primero hay que investigar si el navegador lo permite.)*
+
+**Implementado (Sprint 3):** el portal detecta cuando el postulante sale de la pestaña, se lo avisa (con cuántas salidas lleva) y registra cada una con su duración; el docente puede fijar un máximo opcional, al alcanzarlo la prueba se entrega sola, y el reporte muestra las salidas.
 
 ## 6. Corrección
 
@@ -543,6 +656,8 @@ HU-15 se fusionó en HU-26: guardar el ítem modificado en el banco personal es 
 - Una respuesta igual a la correcta se marca como correcta.
 - Una respuesta distinta se marca como incorrecta.
 
+**Implementado (Sprint 3):** alternativa única y verdadero/falso se corrigen por comparación exacta al abrir los resultados o la revisión; sin responder cuenta 0.
+
 ### HU-21 Corrección de coding challenges
 
 **Requisito:** RF-21
@@ -554,6 +669,8 @@ HU-15 se fusionó en HU-26: guardar el ítem modificado en el banco personal es 
 - La ejecución ocurre en un contenedor aislado.
 - El resultado de los tests determina la corrección.
 
+**Fuera del alcance (Sprint 3):** no se ejecuta código: requiere un contenedor aislado y `coding` salió del alcance de la tesis. El código del postulante se muestra y se guarda, y se puntúa a mano (HU-23).
+
 ### HU-22 Recomendación de corrección para respuestas abiertas
 
 **Requisito:** RF-22
@@ -564,6 +681,12 @@ HU-15 se fusionó en HU-26: guardar el ítem modificado en el banco personal es 
 - La plataforma recomienda una corrección con LLM-as-judge.
 - La recomendación se basa en rúbricas estructuradas.
 
+**Refinamientos (reunión del 27/11/2026):**
+- **HU-22-2** Como docente/reclutador quiero ver en mi portal los invitados de una ejecución y, en las preguntas abiertas, la recomendación de la IA según la rúbrica, y poder cambiarla, para decidir el puntaje. *(Explicitud: Alta; origen C-28)*
+  - *Qué cambia:* Se apoya en la misma rúbrica del ítem (HU-04-5, HU-04-6).
+
+**Implementado (Sprint 3):** la IA puntúa cada criterio de la rúbrica de 0 a 3 al abrir la revisión de una persona, con un resumen; es solo una recomendación y no cuenta hasta que el docente la acepta o la cambia. La revisión muestra tipo, skill y nivel con color, un índice fijo de preguntas y su estado.
+
 ### HU-23 Revisar manualmente los ítems
 
 **Requisito:** RF-23
@@ -572,6 +695,8 @@ HU-15 se fusionó en HU-26: guardar el ítem modificado en el banco personal es 
 
 **Criterios de aceptación:**
 - Puedo revisar manualmente un ítem corregido.
+
+**Implementado (Sprint 3):** el docente puntúa por criterios o con un porcentaje directo, con comentario; se guardan el puntaje de la IA y el final; puede aceptar todas las recomendaciones de una vez o quitar su revisión.
 
 ## 7. Reportes
 
@@ -586,3 +711,5 @@ HU-15 se fusionó en HU-26: guardar el ítem modificado en el banco personal es 
 - El reporte incluye el desglose por skill SFIA (radar, gaps).
 - El reporte incluye el proceso (tiempo, intentos, patrones).
 - El reporte incluye el benchmarking (percentiles).
+
+**Implementado (Sprint 3):** el reporte de cada persona trae el total (provisional mientras haya ítems por corregir), el radar y las brechas por skill (bajo 60 %), el proceso (tiempo, cambios, salidas) y los percentiles en su ejecución y en la evaluación. Se imprime a PDF, y los resultados de una ejecución se exportan a CSV.

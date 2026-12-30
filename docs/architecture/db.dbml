@@ -1,4 +1,4 @@
-// Modelo de BD Sprints 1 y 2 (tabla base + extensiones, un schema por módulo) - pegar en https://dbdiagram.io/d
+// Modelo de BD Sprints 1, 2 y 3 (tabla base + extensiones, un schema por módulo) - pegar en https://dbdiagram.io/d
 // Dependencias (FK físicas): content -> catalog, content -> identity. identity y catalog no dependen de nadie.
 
 Table identity.users {
@@ -231,7 +231,6 @@ TableGroup events {
 Table evaluation.designs {
   id uuid [pk]
   role_profile_id uuid [ref: > catalog.role_profiles.id, note: 'rol de base (informativo)']
-  duration_minutes int [note: 'editable; el recomendado es la suma de item_versions.estimated_minutes']
 }
 
 Table evaluation.design_skills {
@@ -256,11 +255,9 @@ Table evaluation.evaluations {
   id uuid [pk]
   owner_id uuid [ref: > identity.users.id, not null]
   name varchar [not null]
-  status varchar [not null, note: 'draft | published | discarded']
+  status varchar [not null, note: 'draft | discarded; se bloquea al crear su primera ejecución (HU-12-5)']
   design_id uuid [ref: - evaluation.designs.id, unique, not null]
-  share_token varchar [unique, note: 'se genera al publicar']
   created_at timestamptz [not null]
-  published_at timestamptz
 }
 
 Table evaluation.templates {
@@ -292,6 +289,9 @@ Table evaluation.executions {
   name varchar [not null]
   starts_at timestamptz [not null]
   ends_at timestamptz [not null, note: 'CHECK ends_at > starts_at']
+  duration_minutes int [not null, note: 'CHECK > 0; la duración vive en la ejecución (HU-12-4)']
+  shuffle_options boolean [not null, note: 'alternativas en otro orden por ejecución (HU-39)']
+  max_focus_losses int [note: 'CHECK >= 1; con un máximo, la prueba se entrega al alcanzarlo (HU-40)']
   created_at timestamptz [not null]
 }
 
@@ -301,6 +301,13 @@ Table evaluation.execution_invitees {
   email varchar [not null]
   token_hash varchar [unique, not null, note: 'token único de acceso; vigente mientras dure la ejecución']
   indexes { (execution_id, email) [unique] }
+}
+
+// Marca personal de ítems discriminantes (HU-35).
+Table evaluation.discriminating_items {
+  owner_id uuid [ref: > identity.users.id]
+  item_id uuid [ref: > content.items.id, note: 'ON DELETE CASCADE']
+  indexes { (owner_id, item_id) [pk] }
 }
 
 TableGroup evaluation {
@@ -313,4 +320,77 @@ TableGroup evaluation {
   evaluation.custom_role_skills
   evaluation.executions
   evaluation.execution_invitees
+  evaluation.discriminating_items
+}
+
+// ---------- Sprint 3: Ejecución y corrección ----------
+// Dependencias (FK físicas): execution -> evaluation, execution -> content; scoring -> execution, scoring -> identity.
+
+// Una sesión por invitado: un solo intento (un nuevo intento es otra ejecución, HU-34).
+Table execution.sessions {
+  id uuid [pk]
+  execution_id uuid [ref: > evaluation.executions.id, not null]
+  invitee_id uuid [ref: - evaluation.execution_invitees.id, unique, not null]
+  participant_name varchar [not null]
+  status varchar [not null, note: 'in_progress | completed | abandoned']
+  finish_reason varchar [note: 'submitted | timeout | focus']
+  started_at timestamptz [not null]
+  expires_at timestamptz [not null]
+  finished_at timestamptz
+  current_position int
+  current_since timestamptz
+}
+
+// Los ítems de la sesión se fijan, con su versión, al iniciarla.
+Table execution.attempts {
+  id uuid [pk]
+  session_id uuid [ref: > execution.sessions.id, not null]
+  item_version_id uuid [ref: > content.item_versions.id, not null]
+  position int [not null, note: 'CHECK >= 1']
+  option_order "int[]" [note: 'orden en que se mostraron las alternativas (HU-39)']
+  first_viewed_at timestamptz
+  answered_at timestamptz
+  time_spent_ms bigint [not null]
+  changes int [not null, note: 'veces que se cambió una respuesta ya guardada']
+  indexes { (session_id, position) [unique] }
+}
+
+Table execution.responses {
+  attempt_id uuid [pk, ref: - execution.attempts.id]
+  payload jsonb [not null]
+  updated_at timestamptz [not null]
+}
+
+Table execution.focus_events {
+  id bigint [pk]
+  session_id uuid [ref: > execution.sessions.id, not null]
+  position int
+  away_ms int
+  created_at timestamptz [not null]
+}
+
+// Puntajes de 0 a 1. auto_score: comparación exacta; ai_*: recomendación de la IA; final_score: decisión del docente.
+Table scoring.results {
+  attempt_id uuid [pk, ref: - execution.attempts.id]
+  auto_score numeric
+  ai_score numeric
+  ai_details jsonb
+  ai_model varchar
+  ai_at timestamptz
+  final_score numeric [note: 'CHECK entre 0 y 1']
+  final_details jsonb
+  comment text
+  reviewer_id uuid [ref: > identity.users.id]
+  reviewed_at timestamptz
+}
+
+TableGroup execution {
+  execution.sessions
+  execution.attempts
+  execution.responses
+  execution.focus_events
+}
+
+TableGroup scoring {
+  scoring.results
 }

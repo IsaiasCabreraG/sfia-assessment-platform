@@ -57,28 +57,29 @@ try {
   await page.goto(`${portal}/docente/`);
   await page.getByRole("button", { name: "Banco de ítems" }).click();
   await filas(enunciadoPropio).first().click();
-  for (const boton of ["Editar", "Regenerar con otro contexto", "Historial"])
+  for (const boton of ["Editar", "Regenerar"])
     await page.getByRole("button", { name: boton, exact: true }).waitFor();
-  paso("[banco] el detalle de un ítem ofrece editar, regenerar con otro contexto e historial");
+  if (await page.getByRole("button", { name: "Historial", exact: true }).count()) throw new Error("HU-26-2: la ficha ya no tiene el botón de historial");
+  paso("[banco] el detalle de un ítem ofrece editar y regenerar, y ya no tiene el botón de historial (HU-26-2)");
 
   // HU-13 y HU-26: editar un ítem propio crea la versión 2
   await page.getByRole("button", { name: "Editar", exact: true }).click();
   await page.getByLabel("Enunciado").fill(`${enunciadoPropio} editado`);
+  if (await page.locator("article.detalle header .ficha-meta").count()) throw new Error("HU-13-2: al editar, el detalle se reemplaza por el editor (no se duplica debajo)");
   await page.getByRole("button", { name: "Guardar como versión nueva" }).click();
   await page.getByText("Se guardó la versión 2.").waitFor();
   await esperar(async () => /versión 2/.test(await cabecera().innerText()));
   paso("[HU-13, HU-26] editar un ítem propio guarda la versión 2 y el detalle la muestra");
 
   // HU-26: el historial conserva la versión 1 con su puntuación; la nueva parte sin puntuar
-  await page.getByRole("button", { name: "Historial", exact: true }).click();
-  await page.locator("table.historial tbody tr").first().waitFor();
-  const v = await page.locator("table.historial tbody tr").allInnerTexts();
-  if (v.length !== 2 || !/2\s+editada.*sin puntuar/s.test(v[0]) || !/1\s+generada.*4\.0 \(1\)/s.test(v[1]))
+  const historial = async () => (await llamar(sesiones.versionar, "GET", `${CONTENT}/items/${idPropio}/versions`)).versions;
+  const v = await historial();
+  if (v.length !== 2 || v[0].origin !== "edited" || v[0].count !== 0 || v[1].origin !== "generated" || Number(v[1].average) !== 4)
     throw new Error("historial inesperado: " + JSON.stringify(v));
-  paso("[HU-26] el historial muestra la versión 2 sin puntuar y la 1 con su puntuación (4.0)");
+  paso("[HU-26] el historial (en la API) muestra la versión 2 sin puntuar y la 1 con su puntuación (4.0)");
 
   // HU-14: regenerar con otro contexto, con vista previa antes de guardar
-  await page.getByRole("button", { name: "Regenerar con otro contexto" }).click();
+  await page.getByRole("button", { name: "Regenerar", exact: true }).click();
   const generar = page.getByRole("button", { name: "Generar vista previa" });
   if (!(await generar.isDisabled())) throw new Error("sin contexto no se puede generar la vista previa");
   await page.getByLabel(/Nuevo contexto/).fill("Un banco chileno");
@@ -88,10 +89,8 @@ try {
   paso("[HU-14] la vista previa de la regeneración no guarda nada hasta confirmar");
   await page.getByRole("button", { name: "Guardar como versión nueva" }).click();
   await page.getByText("Se guardó la versión 3.").waitFor();
-  await page.getByRole("button", { name: "Historial", exact: true }).click();
-  await page.locator("table.historial tbody tr").nth(2).waitFor();
-  const regen = await page.locator("table.historial tbody tr").first().innerText();
-  if (!/3\s+regenerada/s.test(regen)) throw new Error("la versión 3 debe figurar como regenerada: " + regen);
+  const regen = (await historial())[0];
+  if (regen.version !== 3 || regen.origin !== "regenerated") throw new Error("la versión 3 debe figurar como regenerada: " + JSON.stringify(regen));
   paso("[HU-14, HU-26] confirmar la vista previa guarda la versión 3 con origen «regenerada»");
 
   // HU-15: editar un ítem ajeno crea una copia propia y privada; el original no cambia

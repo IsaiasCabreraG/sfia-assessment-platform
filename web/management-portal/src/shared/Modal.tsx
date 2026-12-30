@@ -4,6 +4,9 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Icono } from "./Estrellas";
 
+// Pila de diálogos abiertos: solo el de arriba responde a Esc y a Tab (así se pueden abrir selectores dentro de otra ventana).
+const pila: symbol[] = [];
+
 const FOCALIZABLES = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export function Modal({ etiqueta, alCerrar, angosto = false, chico = false, encabezado, pie, children }: {
@@ -19,7 +22,10 @@ export function Modal({ etiqueta, alCerrar, angosto = false, chico = false, enca
 
   useEffect(() => {
     const previo = document.activeElement as HTMLElement | null;
+    const yo = Symbol("modal");
+    pila.push(yo);
     const alTeclear = (e: KeyboardEvent) => {
+      if (pila[pila.length - 1] !== yo) return;
       if (e.key === "Escape") { e.stopPropagation(); cerrarRef.current(); return; }
       if (e.key !== "Tab" || !caja.current) return;
       const lista = [...caja.current.querySelectorAll<HTMLElement>(FOCALIZABLES)];
@@ -31,7 +37,7 @@ export function Modal({ etiqueta, alCerrar, angosto = false, chico = false, enca
     window.addEventListener("keydown", alTeclear);
     // Si el contenido no pidió el foco (autoFocus), se lo damos a la propia caja.
     if (caja.current && !caja.current.contains(document.activeElement)) caja.current.focus();
-    return () => { window.removeEventListener("keydown", alTeclear); previo?.focus?.(); };
+    return () => { window.removeEventListener("keydown", alTeclear); pila.splice(pila.indexOf(yo), 1); previo?.focus?.(); };
   }, []);
 
   return (

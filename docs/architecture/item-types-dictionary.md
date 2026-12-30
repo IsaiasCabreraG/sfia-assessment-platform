@@ -4,7 +4,7 @@
 
 ## 1. Convenciones
 
-- Cada ítem trata **una sola skill SFIA** (regla de negocio). Cada versión pertenece a **un solo tipo**, y el tipo puede cambiar al regenerar el ítem.
+- Cada ítem trata **una sola skill SFIA** (regla de negocio). Cada versión pertenece a **un solo tipo**, y el tipo se mantiene en todas las versiones del ítem, también al regenerar (HU-14-2).
 - Hay seis tipos: `single_choice`, `true_false`, `open_question`, `coding`, `system_design` y `debugging`.
 - Las **preguntas cerradas** son `single_choice` y `true_false`. Se corrigen automáticamente por comparación exacta.
 - Los **tipos abiertos** son `open_question`, `system_design` y `debugging`. Son los únicos que llevan rúbrica. Los demás no la tienen.
@@ -34,7 +34,7 @@
 |---|---|---|---|
 | `id` | uuid | PK | Identificador de la versión |
 | `item_id` | uuid | FK → `items.id`, NN | Ítem al que pertenece |
-| `type` | varchar | NN | Tipo de la versión: uno de los seis tipos. Puede cambiar respecto de la versión anterior solo si `origin` es `regenerated` |
+| `type` | varchar | NN | Tipo de la versión: uno de los seis tipos. Es el mismo en todas las versiones del ítem |
 | `version` | int | NN | 1, 2, 3… Único por ítem (`UQ(item_id, version)`) |
 | `origin` | varchar | NN | Cómo se originó esta versión: `generated` (generada por la IA a partir de un pedido de generación), `regenerated` (regenerada con IA con un nuevo contexto) o `edited` (modificada manualmente) |
 | `generation_request_id` | uuid | FK → `generation_requests.id` | Pedido de generación o de regeneración que originó la versión. Vacío si `origin` es `edited` |
@@ -66,7 +66,7 @@ items (id)
 Estas reglas las valida la aplicación al guardar. Las restricciones simples (valores positivos, rangos numéricos) se declaran como `CHECK` en la base de datos y no se listan aquí.
 
 1. Los textos obligatorios (`NN`) deben tener contenido: no pueden ser vacíos ni contener solo espacios.
-2. Una versión `edited` conserva el `type` de la versión anterior: la modificación manual no cambia de tipo. Solo una regeneración puede hacerlo, y entonces la versión nueva trae su propio contenido, con la tabla de su tipo y, si es abierto, su rúbrica.
+2. Toda versión nueva conserva el `type` de la versión anterior (HU-14-2), sea `edited` o `regenerated`. Una regeneración trae contenido nuevo, con la tabla de su tipo y, si es abierto, su rúbrica.
 3. Una versión se crea junto con todo su contenido: su fila en la tabla de su tipo (y solo en esa) y, según el tipo, sus opciones, hallazgos y rúbrica. No existen versiones a medias.
 4. Los números de versión de un ítem son consecutivos desde 1.
 5. Una versión no se modifica una vez creada. Todo cambio crea una versión nueva, que copia el contenido anterior con los cambios aplicados y parte sin puntuaciones.
@@ -378,7 +378,7 @@ Además usa `rubric_criteria` y `rubric_levels` (sección 3).
 
 ## 8. `system_design` — Diseño de sistemas
 
-**Qué es:** el postulante diseña la arquitectura de un sistema a partir de un escenario y requisitos.
+**Qué es:** el postulante diseña la arquitectura de un sistema a partir de un escenario y requisitos, y justifica sus decisiones. Entrega un texto; el enunciado le indica qué debe mencionar: componentes, datos, flujos clave, decisiones con sus trade-offs y riesgos.
 **Corrección:** recomendación con LLM-as-judge basada en la rúbrica, con revisión manual posible. Rúbrica obligatoria.
 
 ### Tabla `item_system_design` (una fila por versión)
@@ -388,7 +388,7 @@ Además usa `rubric_criteria` y `rubric_levels` (sección 3).
 | `item_version_id` | uuid | PK, FK → `item_versions.id` | Versión del ítem a la que pertenece |
 | `scenario` | text | NN | Contexto del sistema a diseñar |
 | `functional_requirements` | text[] | | Lista de requisitos funcionales |
-| `non_functional_requirements` | text[] | | Lista de requisitos no funcionales |
+| `non_functional_requirements` | text[] | | Lista de requisitos no funcionales. La aplicación exige al menos uno |
 | `constraints` | text[] | | Lista de restricciones |
 | `reference_answer` | text | NN | Respuesta de referencia (puntos esperados) |
 
@@ -396,8 +396,16 @@ Además usa `rubric_criteria` y `rubric_levels` (sección 3).
 
 ### Reglas de negocio que la base de datos no cubre
 
-1. Debe tener al menos un requisito funcional.
+1. Debe tener al menos un requisito funcional y al menos un requisito no funcional.
 2. Debe tener rúbrica, con al menos un criterio (sección 3.3).
+
+**Guía de generación (no se valida):**
+
+- El problema debe ejercitar la skill indicada, no ser un ejemplo genérico.
+- `scenario` da el contexto con cifras. `statement` indica qué entregar y pide mencionar componentes, datos, flujos clave, decisiones con sus trade-offs y riesgos.
+- Entre 3 y 5 requisitos funcionales, entre 2 y 4 no funcionales (al menos uno cuantificado) y al menos una restricción.
+- Alcance según el nivel: 1-2, un componente simple con una o dos decisiones de diseño (por ejemplo, qué almacenar y dónde) y requisitos que se pueden cubrir sin escalabilidad; 3-4, un componente o servicio dentro de un sistema; 5, un sistema completo con trade-offs; 6-7, varios sistemas o restricciones de organización (integración, gobierno, costo).
+- La respuesta de referencia lista decisiones aceptables con sus costos, no una única solución. Los descriptores de los criterios propios se redactan por calidad (justificación, alternativas consideradas, coherencia con los requisitos), no por técnica concreta.
 
 ### Ejemplo completo
 
@@ -420,7 +428,7 @@ Además usa `rubric_criteria` y `rubric_levels` (sección 3).
 | level | 5 |
 | estimated_minutes | 40 |
 | evaluation_goal | Diseñar un sistema escalable justificando almacenamiento, caché y trade-offs. |
-| statement | Diseña un acortador de URLs que soporte alto tráfico de lectura. |
+| statement | Diseña un acortador de URLs que soporte alto tráfico de lectura. En tu respuesta menciona los componentes, los datos, los flujos clave, tus decisiones con sus trade-offs y los riesgos. |
 | created_at | 2026-10-22 10:20 |
 
 **`item_system_design`**
@@ -466,7 +474,7 @@ Además usa `rubric_criteria` y `rubric_levels` (sección 3).
 
 ## 9. `debugging` — Depuración
 
-**Qué es:** el postulante recibe código con un fallo conocido y debe encontrar la causa y corregirla.
+**Qué es:** el postulante recibe código ajeno con un único defecto y un síntoma observable. Identifica la causa raíz y propone una corrección mínima. Entrega dos textos: «Causa» y «Corrección».
 **Corrección:** recomendación con LLM-as-judge basada en la rúbrica, con revisión manual posible. Rúbrica obligatoria.
 
 ### Tabla `item_debugging` (una fila por versión)
@@ -494,11 +502,19 @@ Además usa `rubric_criteria` y `rubric_levels` (sección 3).
 
 ### Reglas de negocio que la base de datos no cubre
 
-1. Debe tener al menos un hallazgo (`item_findings`), con la causa esperada.
+1. Debe tener exactamente un hallazgo (`item_findings`): un único defecto raíz, con la causa esperada.
 2. `symptom_observed` es distinto de `symptom_expected`.
-3. Si un hallazgo indica `line`, esa línea existe en `code`.
-4. `language` es texto libre, sin lista cerrada, con la misma comprobación de la IA que en `coding`.
+3. Si el hallazgo indica `line`, esa línea existe en `code`.
+4. `language` es uno de una lista (Python, JavaScript, TypeScript, Java, C#, C++, Go, PHP, SQL) u «Otro», escrito a mano. Con «Otro», el portal advierte que hay más posibilidad de errores de la IA.
 5. Debe tener rúbrica, con al menos un criterio (sección 3.3).
+
+**Guía de generación (no se valida):**
+
+- Código ajeno de unas 30 líneas como máximo, en un solo archivo y sin dependencias externas.
+- Defecto según el nivel: 1-2, error evidente de lógica, límite o tipo; 3-4, estado compartido, manejo de errores, off-by-one no obvio, consulta o transacción; 5 o más, defecto de diseño o de concurrencia con consecuencias sobre el sistema.
+- El `statement` pide los dos textos: «Causa» y «Corrección».
+- Los 2 criterios propios de la rúbrica: uno sobre explicar por qué el defecto produce el síntoma y otro sobre que la corrección no rompa otros casos.
+- Limitación: el síntoma lo escribe la IA y no se ejecuta. El docente lo revisa antes de publicar.
 
 ### Ejemplo completo
 
@@ -521,7 +537,7 @@ Además usa `rubric_criteria` y `rubric_levels` (sección 3).
 | level | 3 |
 | estimated_minutes | 15 |
 | evaluation_goal | Localizar un error de límite y proponer la corrección mínima. |
-| statement | La función debería devolver el promedio de la lista, pero falla. Encuentra la causa y corrígela. |
+| statement | La función debería devolver el promedio de la lista, pero falla. Indica la causa del fallo («Causa») y propón la corrección mínima («Corrección»). |
 | created_at | 2026-10-22 10:25 |
 
 **`item_debugging`**
@@ -548,8 +564,8 @@ Además usa `rubric_criteria` y `rubric_levels` (sección 3).
 |---|---|---|---|---|
 | c9 | v6 | Identificación de la causa raíz | 25 | 1 |
 | c10 | v6 | Corrección propuesta | 25 | 2 |
-| c11 | v6 | Casos borde | 25 | 3 |
-| c12 | v6 | Prevención de regresiones | 25 | 4 |
+| c11 | v6 | Explicación del síntoma | 25 | 3 |
+| c12 | v6 | Corrección sin regresiones | 25 | 4 |
 
 **`rubric_levels`**
 
@@ -563,11 +579,11 @@ Además usa `rubric_criteria` y `rubric_levels` (sección 3).
 | c10 | 1 | La corrección resuelve el síntoma pero introduce otros errores. |
 | c10 | 2 | La corrección es correcta. |
 | c10 | 3 | La corrección es correcta, mínima y no rompe otros casos. |
-| c11 | 0 | No considera casos borde. |
-| c11 | 1 | Menciona casos borde sin tratarlos. |
-| c11 | 2 | Trata la lista vacía. |
-| c11 | 3 | Trata la lista vacía y otros casos borde relevantes. |
-| c12 | 0 | No propone cómo evitar que el error vuelva. |
-| c12 | 1 | Menciona probar el caso del síntoma. |
-| c12 | 2 | Propone una prueba que cubre el caso del síntoma. |
-| c12 | 3 | Propone pruebas que cubren el síntoma y los casos borde. |
+| c11 | 0 | No explica por qué el defecto produce el síntoma. |
+| c11 | 1 | Menciona el síntoma sin relacionarlo con la causa. |
+| c11 | 2 | Explica cómo la causa produce el síntoma. |
+| c11 | 3 | Explica cómo la causa produce el síntoma y qué otras entradas fallarían. |
+| c12 | 0 | La corrección rompe casos que antes funcionaban. |
+| c12 | 1 | Resuelve el síntoma pero no considera otros casos. |
+| c12 | 2 | Resuelve el síntoma sin romper los casos principales. |
+| c12 | 3 | Resuelve el síntoma y contempla casos borde, como la lista vacía. |

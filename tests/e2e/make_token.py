@@ -41,4 +41,5 @@ for nombre, roles in (("versionar", ["teacher_recruiter"]), ("versionar_ajeno", 
                       ("versionar_validador", ["validator"])):
     sesion[nombre] = nueva_sesion(make_user(roles)["id"])
 sesion["constructor_docente"] = nueva_sesion(make_user(["teacher_recruiter"])["id"])  # constructor.mjs
+sesion["rendicion_docente"] = nueva_sesion(make_user(["teacher_recruiter"])["id"])  # rendicion.mjs
 json.dump(sesion, open(sys.argv[1], "w"))

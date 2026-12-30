@@ -1,7 +1,7 @@
 "use client";
 
 // Mis roles (HU-38): conjuntos de skills guardados para reutilizarlos al armar una evaluación. Un rol solo define qué
-// skills se incluyen (no sus niveles) y es privado: lo ve, edita y borra su dueño.
+// skills se incluyen (no sus niveles) y es privado: lo ve, edita y borra su dueño. Se edita en una ventana (HU-38-2).
 import { useConfirmar } from "../shared/useConfirmar";
 import { useCallback, useEffect, useState } from "react";
 import { RolPicker } from "../docente/RolPicker";
@@ -10,6 +10,7 @@ import { colorDe } from "../shared/categorias";
 import { Icono } from "../shared/Estrellas";
 import { BUILDER_URL, CATALOG_URL } from "../shared/config";
 import { SkillPicker } from "../shared/SkillPicker";
+import { Ventana } from "../shared/Ventana";
 import { ErrorCarga } from "../shared/EstadoCarga";
 import { useVigencia } from "../shared/useVigencia";
 import type { CustomRoleDetail, CustomRoleSummary, RoleProfile, RoleProfileDetail, Skill } from "../shared/types";
@@ -67,19 +68,19 @@ export function ListaRoles() {
         <button className="primario" onClick={() => { setEdicion({ id: null, nombre: "", skillIds: [] }); setError(""); }}>+ Nuevo rol</button>
       </div>
       {error && lista !== null && <p className="error">{error}</p>}
-      <div className="dos-columnas cols-roles mt-6">
+      <div className="mt-6">
         <div className="panel">
           {lista === null ? (error ? <ErrorCarga mensaje={error} alReintentar={() => { setError(""); cargar(); }} /> : <p className="suave">Cargando…</p>) : lista.length === 0 ? <p className="suave">Todavía no tienes roles propios.</p> : lista.map((r) => (
             <div key={r.id} className="fila-banco">
               <div className="fila-eval-datos"><strong>{r.name}</strong><span className="suave">{r.skills_count} skills</span></div>
-              <button onClick={() => abrir(r)}>Editar</button>
-              <button className="peligro" onClick={() => borrar(r)}>Borrar</button>
+              <button className="icono-btn accion-ver" aria-label={`Editar ${r.name}`} title="Editar" onClick={() => abrir(r)}><Icono nombre="editar" /></button>
+              <button className="icono-btn peligro" aria-label={`Borrar ${r.name}`} title="Borrar" onClick={() => borrar(r)}><Icono nombre="descartar" /></button>
             </div>
           ))}
         </div>
         {edicion && (
-          <div className="panel formulario ancho-total">
-            <h3 className="m-0">{edicion.id ? "Editar rol" : "Nuevo rol"}</h3>
+          <Ventana titulo={edicion.id ? "Editar rol" : "Nuevo rol"} alCerrar={() => setEdicion(null)}>
+          <div className="formulario ancho-total">
             <label>Nombre
               <input value={edicion.nombre} maxLength={100} onChange={(e) => setEdicion({ ...edicion, nombre: e.target.value })} />
             </label>
@@ -106,6 +107,7 @@ export function ListaRoles() {
               <button onClick={() => setEdicion(null)}>Cancelar</button>
             </div>
           </div>
+          </Ventana>
         )}
       </div>
     </section>

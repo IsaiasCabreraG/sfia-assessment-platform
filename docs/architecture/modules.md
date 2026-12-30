@@ -79,40 +79,47 @@ GET    /items/{id}/tests            # Tests unitarios (coding) para auto-eval
 
 ## 3. Constructor de Evaluaciones
 
-**Responsabilidad**: Componer evaluaciones completas — seleccionar skills, elegir items, definir pesos, timer, orden. Backend REST. Su interfaz vive en el **Portal de Gestión** (SPA), que solo llama al Constructor; este consulta a Catálogo SFIA, Generación de Contenido y Analítica.
+**Responsabilidad**: Componer evaluaciones — elegir ítems del banco (las skills de la evaluación son las de sus ítems), ordenarlos y crear ejecuciones con invitados. Backend REST (puerto 8005). Su interfaz vive en el **Portal de Gestión** (SPA), que solo llama al Constructor y, para resultados, a Evaluación Automática y Analítica; el Constructor consulta a Catálogo SFIA y Generación de Contenido.
 
 **Owns (datos)**:
-- `designs` — reglas, skills e ítems de una prueba: rol de base (informativo) y duración total. Cada evaluación y cada plantilla tiene el suyo (1 a 1); usar una plantilla o guardar una evaluación como plantilla copia el diseño
-- `design_skills` — skills seleccionadas, cada una con su rango de niveles (por defecto, el que SFIA define para la skill). Core y related solo se ven al elegir las skills desde un rol y no se guardan
-- `design_items` — ítems (por `item_version_id`), con su skill y su posición. Una FK compuesta exige que la skill del ítem esté seleccionada en el diseño
-- `evaluations` — nombre, dueño, estado (draft/published/discarded), su diseño y `share_token`
-- `templates` — plantillas: nombre, dueño, visibilidad (pública o privada) y su diseño. Una plantilla nunca se publica ni se ejecuta, y sigue existiendo aunque la evaluación de la que salió termine
+- `designs` — rol de base (informativo) de una prueba. Cada evaluación y cada plantilla tiene el suyo (1 a 1); usar una plantilla o guardar una evaluación como plantilla copia el diseño
+- `design_skills` — skills de la prueba, cada una con su rango de niveles. Se derivan de los ítems agregados (rango = niveles de esos ítems) y no se eligen aparte
+- `design_items` — ítems (por `item_version_id`), con su skill y su posición. Una FK compuesta exige que la skill del ítem esté en el diseño
+- `evaluations` — nombre, dueño, estado (`draft` o `discarded`) y su diseño. La duración recomendada es la suma de los tiempos estimados de los ítems
+- `templates` — plantillas: nombre, dueño, visibilidad (pública o privada) y su diseño. Una plantilla nunca se ejecuta y sigue existiendo aunque la evaluación de la que salió termine
 - `custom_roles`, `custom_role_skills` — roles propios con sus skills (HU-38)
-- `executions`, `execution_invitees` — ejecuciones con fecha de inicio y cierre, e invitados con su token único
+- `executions` — nombre, fechas de inicio y cierre, duración, orden aleatorio de alternativas (`shuffle_options`, HU-39) y máximo de salidas de la pestaña (`max_focus_losses`, HU-40)
+- `execution_invitees` — invitados por correo, con el hash de su token único
+- `discriminating_items` — marca personal de ítems discriminantes por docente (HU-35)
 
 **Flujo**:
-1. El portal pide al Constructor skills y niveles (que los toma de Catálogo SFIA)
-2. Busca items disponibles (que el Constructor toma de Generación de Contenido)
-3. Arrastra/edita: orden de los ítems y duración total
-4. Guarda como **plantilla** o **publica evaluación**
-5. Al publicar se genera un link con `share_token`
-6. Los reportes se piden al Constructor, que consulta Analítica
+1. El portal pide al Constructor los ítems disponibles (que toma de Generación de Contenido) y las skills con cuántos ítems tiene cada una (HU-11-6, HU-11-7)
+2. Agrega ítems con filtros (skills y roles, tipos, nivel, texto, solo discriminantes) y los ordena arrastrando; la evaluación se guarda sola (HU-11-15)
+3. Guarda la evaluación como **plantilla** o crea una **ejecución**: fechas, duración, reglas e invitados. La evaluación se bloquea al crear su primera ejecución (HU-12-5)
+4. Cada invitado recibe su token único y un correo con su link (HU-16-3, HU-16-5). Sin servidor SMTP configurado el envío es simulado: el mensaje se arma y el portal lo muestra
+5. Los resultados se piden a Evaluación Automática y los reportes a Analítica
+
+**Decisiones implementadas (Sprint 2 y 3)**:
+- La **duración y las reglas** viven en la ejecución; «publicada» dejó de ser un estado y se eliminaron `evaluations.share_token`, `published_at` y `designs.duration_minutes` (HU-12-4, HU-12-5).
+- Un **ítem público no se desactiva ni se vuelve privado** (HU-09-2); un **ítem privado se elimina** si ninguna evaluación con ejecuciones lo usa, y `GET /items/{id}/usage` lista dónde está (HU-09-3).
+- Si se edita un ítem ya agregado, la evaluación toma la versión nueva; si se edita desde los disponibles, la evaluación no cambia (HU-11-10).
+- **Duplicar** deja la copia en la lista, sin abrirla. **Repetir** (HU-34) crea una ejecución nueva para una sola persona, con las mismas reglas.
 
 **API (REST)**:
 ```
-# Evaluaciones (borrador → publicada o descartada)
+# Evaluaciones (borrador → descartada)
 POST   /evaluations                  # Crear (borrador)
-GET    /evaluations?status=          # Mis evaluaciones, por estado
-GET    /evaluations/{id}             # Detalle: reglas, skills con sus niveles, ítems y duración recomendada
-PUT    /evaluations/{id}             # Editar por partes (nombre, rol de base, duración, skills e ítems); solo borradores
-POST   /evaluations/{id}/publish     # Publicar; sin duración fijada queda la recomendada (suma de los ítems)
+GET    /evaluations?status=          # Mis evaluaciones, con cuántas ejecuciones tienen y si están bloqueadas
+GET    /evaluations/{id}             # Detalle: skills con sus niveles, ítems (con puntaje promedio) y duración recomendada
+PUT    /evaluations/{id}             # Editar por partes (nombre, rol de base, skills e ítems); solo borradores sin ejecuciones
 POST   /evaluations/{id}/discard     # Descartar
-POST   /evaluations/{id}/duplicate   # Duplicar en un borrador nuevo (la forma de cambiar una publicada)
-GET    /evaluations/{id}/reports     # Pendiente: consulta Analítica
+POST   /evaluations/{id}/duplicate   # Duplicar en un borrador nuevo
 
 # Ítems del banco para armar la evaluación
-GET    /available-items?evaluation_id=&only_rules=&skill_ids=&min_level=&max_level=&item_type=&q=&order=&limit=&offset=   # Con `only_rules` solo ofrece lo que cumple las reglas (las skills de la evaluación y sus niveles); `order`: skill (por defecto), recent, score, level_asc, level_desc o time
-GET    /items/{id}/usage             # En cuántas evaluaciones publicadas y plantillas públicas está el ítem (solo cuentas)
+GET    /available-items?evaluation_id=&skill_ids=&min_level=&max_level=&item_type=&q=&order=&exclude_added=&discriminating=&only_rules=&limit=&offset=   # `item_type` se puede repetir; `exclude_added` oculta los ya agregados
+GET    /available-skills             # Cuántos ítems disponibles tiene cada skill
+GET    /items/{id}/usage             # En qué evaluaciones y plantillas está el ítem
+PUT    /items/{id}/discriminating    # Marcar o desmarcar (marca personal)
 
 # Plantillas
 POST   /evaluations/{id}/template    # Guardar una evaluación como plantilla (copia su diseño)
@@ -128,111 +135,117 @@ GET    /custom-roles
 GET    /custom-roles/{id}
 PUT    /custom-roles/{id}
 DELETE /custom-roles/{id}
+
+# Ejecuciones e invitados
+POST   /evaluations/{id}/executions            # Crear (bloquea la evaluación)
+GET    /evaluations/{id}/executions            # Las de una evaluación
+GET    /executions?evaluation_id=&state=       # Mis ejecuciones (scheduled, active o closed)
+GET    /executions/{id}                        # Detalle con invitados
+PATCH  /executions/{id}                        # Reprogramar: en curso solo cambian el nombre y el cierre
+POST   /executions/{id}/finish                 # Terminar ahora
+DELETE /executions/{id}                        # Eliminar (solo si no ha comenzado)
+POST   /executions/{id}/invitees               # Invitar: cada correo recibe token y correo con su link (token y link se devuelven una sola vez)
+POST   /executions/{id}/invitees/{inv}/token   # Token nuevo (el anterior deja de servir) y correo con el link
+DELETE /executions/{id}/invitees/{inv}         # Quitar (solo antes de comenzar)
+POST   /executions/{id}/invitees/{inv}/rerun   # Nueva ejecución para una persona (HU-34)
 ```
+
+**Correo de invitación**: HTML con estilo y texto plano, remitente `MAIL_FROM` (no-reply). Variables `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` y `POSTULANTE_URL` en `.env`; sin `SMTP_HOST` el envío es simulado. Si el envío falla, el invitado se crea igual y el portal lo avisa.
 
 **Eventos que emite**:
 | Evento | Payload clave |
 |---|---|
-| `EvaluationComposed` | `evaluation_id, name, skills[], items[], config{weights, timer, order}, status: draft|published` |
-| `TemplatePublished` | `template_id, name, evaluation_config` |
+| `EvaluationComposed` | `evaluation_id, name, status, skills[], items[]` |
+| `TemplatePublished` | `template_id, name` |
 
-**Consumidores**: Ejecución de Evaluaciones (lee `evaluations` por SQL, solo lectura, al entrar por link; el esquema de acceso está por decidirse)
+**Consumidores**: Ejecución de Evaluaciones y Evaluación Automática (leen `evaluation.executions`, `execution_invitees` y `design_items` por SQL, solo lectura)
 
 ---
 
 ## 4. Ejecución de Evaluaciones
 
-**Responsabilidad**: Runtime de la evaluación — sesiones, timer real-time, entrega secuencial de items, captura de respuestas crudas.
+**Responsabilidad**: Runtime de la evaluación para el postulante (puerto 8006): entrada con el token de la invitación, un ítem a la vez, tiempo controlado por el servidor, autoguardado de respuestas y registro de salidas de la pestaña. Su interfaz es el **Portal del Postulante** (puerto 5174).
 
-**Owns (datos)**:
-- `sessions` — id, evaluation_id, candidate_id, org_id, status (in_progress/completed/abandoned), started_at, finished_at
-- `attempts` — session_id, item_version_id, order, started_at, submitted_at, time_spent_ms
-- `responses` — attempt_id, payload (código, texto, archivos, clicks), raw_answer
+**Owns (datos)** (schema `execution`):
+- `sessions` — una por invitado (un solo intento; otro intento es otra ejecución): nombre, estado (`in_progress`, `completed`, `abandoned`), motivo de cierre (`submitted`, `timeout`, `focus`), `started_at`, `expires_at`, `finished_at`
+- `attempts` — los ítems de la sesión, fijados con su versión al iniciarla: posición, orden en que se mostraron las alternativas, tiempo usado y cambios
+- `responses` — respuesta de cada intento (`payload`)
+- `focus_events` — salidas de la pestaña, con su duración
 
-**Lee (solo lectura)**: `evaluations`. La forma de acceso (rol de BD, schemas) está por decidirse. `sessions.evaluation_id` es una referencia lógica.
+**Lee (solo lectura)**: `evaluation.executions`, `execution_invitees` y `design_items`, y las versiones de ítem de `content`.
 
-**API (REST + WebSocket)**:
+**Reglas**: el tiempo corre en el servidor desde que se inicia la sesión y la sesión se cierra sola al vencer (con respuestas queda `completed`; sin ninguna, `abandoned`). Al cerrar el navegador se retoma con el mismo token. Se puede volver a cualquier ítem. Las alternativas se pueden mostrar en otro orden por ejecución (HU-39). Las salidas de la pestaña se registran siempre y, con un máximo, la prueba se entrega sola al alcanzarlo (HU-40). El postulante no ve su puntaje.
+
+**API (REST)**:
 ```
-REST:
-POST   /sessions                    # Iniciar sesión con {share_token} → {session_id, first_item}
-GET    /sessions/{id}               # Estado sesión
-GET    /sessions/{id}/next-item     # Siguiente item (o null si terminó)
-POST   /responses                   # Enviar respuesta {session_id, item_version_id, payload}
-POST   /sessions/{id}/finish        # Finalizar anticipadamente
-GET    /sessions/{id}/results       # Redirige a Evaluación Automática
-
-WebSocket (ws://exec/sessions/{id}):
-Server → Client: {type: "timer_tick", remaining_ms}
-Server → Client: {type: "next_item", item}
-Client → Server: {type: "submit_response", item_version_id, payload}
+POST   /access                                    # Token de la invitación → datos de la ejecución y condiciones
+POST   /sessions                                  # Iniciar con {token, name, accept} → sesión y JWT de la sesión
+GET    /sessions/{id}                             # Estado: tiempo restante y qué ítems tienen respuesta
+GET    /sessions/{id}/items/{position}            # Un ítem (sin la respuesta correcta)
+PUT    /sessions/{id}/items/{position}/response   # Guardar la respuesta (autoguardado)
+POST   /sessions/{id}/focus                       # Registrar una salida de la pestaña
+POST   /sessions/{id}/finish                      # Entregar
 ```
+Sin WebSocket: el cliente cuenta hacia atrás con la hora del servidor y se resincroniza.
 
-**Eventos que emite** (tabla `events`):
+**Eventos que emite**:
 | Evento | Payload clave |
 |---|---|
-| `SessionStarted` | `session_id, evaluation_id, candidate_id, org_id, started_at` |
-| `ResponseSubmitted` | `session_id, attempt_id, item_version_id, time_spent_ms` |
-| `SessionCompleted` | `session_id, completed_at, items_answered` |
-| `SessionAbandoned` | `session_id, abandoned_at, last_item` |
+| `SessionStarted` | `session_id, evaluation_id, started_at` |
+| `ResponseSubmitted` | `session_id, attempt_id, item_version_id` |
+| `SessionCompleted` | `session_id, completed_at` |
+| `SessionAbandoned` | `session_id, abandoned_at` |
 
-**Consumidores**: Evaluación Automática (corrige), Analítica (métricas)
+**Consumidores**: Evaluación Automática (corrige) y Analítica (reportes), que leen las sesiones por SQL.
 
 ---
 
 ## 5. Evaluación Automática
 
-**Responsabilidad**: Corrección asíncrona por categoría. No cubre todo — tiene límites definidos.
+**Responsabilidad**: Corregir y revisar (puerto 8007). Las preguntas cerradas se corrigen solas; en las abiertas la IA recomienda y el docente decide.
 
-**Owns (datos)**:
-- `results` — session_id, item_version_id, score (0-1), verdict (pass/fail/partial), feedback, details (JSON), evaluated_at
-- `aggregate_scores` — session_id, skill_scores{}, overall_score, percentile, evaluated_at
+**Owns (datos)** (schema `scoring`):
+- `results` — un registro por intento, con puntajes de 0 a 1: `auto_score` (comparación exacta), `ai_score`, `ai_details` y `ai_model` (recomendación de la IA por criterio), `final_score` y `final_details` (decisión del docente), comentario, revisor y fecha. Los totales no se guardan: se calculan al pedirlos
 
 **Estrategias por tipo**:
 | Tipo | Método |
 |---|---|
-| Alternativa única y verdadero/falso | Comparación exacta — sync |
-| Coding challenges | Tests unitarios en contenedor aislado — async worker |
-| Pregunta de desarrollo / System design / Debugging | LLM-as-judge con rúbrica (prompt estructurado) — async |
+| Alternativa única y verdadero/falso | Comparación exacta — al abrir los resultados o la revisión |
+| Pregunta de desarrollo / System design / Debugging | La IA (LLM-as-judge) puntúa cada criterio de la rúbrica y **recomienda**; no cuenta hasta que el docente la acepta o la cambia. Se guardan el puntaje de la IA y el final |
+| Coding challenges | Se muestra y se guarda el código; la corrección es manual. La ejecución de código en contenedor (HU-21) quedó fuera del alcance |
+
+**Reglas**: cada ítem pesa igual; sin responder cuenta 0. Mientras haya ítems sin corregir, el total es provisional y cuenta solo lo ya puntuado.
 
 **API (REST)**:
 ```
-GET    /evaluations/{sessionId}/result        # Resultado agregado
-GET    /evaluations/{sessionId}/items/{itemVersionId} # Detalle por item
+GET    /executions/{id}/results                    # Invitados con su estado y puntaje
+GET    /sessions/{id}/review                       # La sesión completa: enunciado, correcta o referencia, respuesta, rúbrica y puntajes
+POST   /sessions/{id}/recommend                    # Pide la recomendación de la IA para las respuestas abiertas sin analizar
+PUT    /sessions/{id}/items/{pos}/score            # Puntaje del docente (por criterios o directo) con comentario
+DELETE /sessions/{id}/items/{pos}/score            # Quitar la revisión del docente
+POST   /sessions/{id}/accept                       # Aceptar de una vez las recomendaciones de la IA
 ```
 
 **Eventos que emite**:
 | Evento | Payload clave |
 |---|---|
-| `EvaluationScored` | `session_id, overall_score, skill_scores{}, percentile` |
-| `EvaluationFailed` | `session_id, item_version_id, error, retryable` |
+| `EvaluationScored` | `session_id, overall_score` |
 
-**Consumidores**: Analítica (dashboards), Ejecución (muestra resultado al usuario)
+**Consumidores**: Analítica (reportes) y el Portal de Gestión (resultados y revisión).
 
 ---
 
 ## 6. Analítica y Reportes
 
-**Responsabilidad**: Event store consumer, vistas materializadas, dashboards live, export, benchmarking.
+**Responsabilidad**: Reportes y comparaciones (puerto 8008), calculados al pedirlos a partir de las sesiones corregidas. No tiene tablas propias, vistas materializadas ni consume eventos: queda como mejora si el volumen lo exige.
 
-**Owns (datos)**:
-- `events` — **tabla central append-only** (event store)
-- `mv_candidate_progress` — vista materializada: candidato × skill × tiempo → score, trend
-- `mv_org_benchmarks` — vista materializada: org/industria × skill → percentiles
-- `mv_evaluation_quality` — vista materializada: evaluación → reliability, discrimination index
-
-**API (REST + WebSocket)**:
+**API (REST)**:
 ```
-REST:
-GET    /analytics/candidate/{id}           # Radar skills, evolución temporal, gaps
-GET    /analytics/org/{id}                 # Benchmark postulantes, comparativa
-GET    /analytics/evaluation/{id}          # Estadísticas items, fiabilidad
-GET    /analytics/export?format=csv|pdf    # Reportes
-
-WebSocket (ws://analytics/live):
-Server → Client: {type: "metric_update", metric, value}  # Dashboards live
+GET    /analytics/session/{id}       # Reporte de una persona: total, desglose por skill con brechas (< 60 %), proceso (tiempos, cambios, salidas) y percentiles en su ejecución y en la evaluación
+GET    /analytics/execution/{id}     # Datos de una ejecución: invitados, comenzaron, entregaron, faltan por revisar, puntaje medio, mínimo y máximo, y por pregunta el tiempo medio usado y el puntaje medio
+GET    /analytics/evaluation/{id}    # Las ejecuciones de una evaluación, lado a lado (HU-32)
 ```
-
-**Eventos que consume**: **Todos** (`SessionStarted`, `ResponseSubmitted`, `SessionCompleted`, `EvaluationScored`, `UserRegistered`, `OrgCreated`, `ItemScored`, etc.)
+Solo el docente dueño ve sus reportes. El reporte de una persona se imprime a PDF desde el portal, y los resultados de una ejecución se exportan a CSV.
 
 **No emite eventos** (sink final).
 
@@ -280,11 +293,11 @@ DELETE /orgs/{id}/members/{user_id}      # Expulsar
 
 ## Base de Datos Compartida (PostgreSQL)
 
-PostgreSQL (instancia única) con **un schema por módulo**. Hasta el Sprint 2 están definidos `identity` (Identidad y Acceso), `catalog` (Catálogo SFIA), `content` (Generación de Contenido), `events` (event store) y `evaluation` (Constructor de Evaluaciones). Los schemas de los demás módulos se definen cuando se aborden.
+PostgreSQL (instancia única) con **un schema por módulo**. Están definidos `identity` (Identidad y Acceso), `catalog` (Catálogo SFIA), `content` (Generación de Contenido), `events` (event store), `evaluation` (Constructor de Evaluaciones), `execution` (Ejecución de Evaluaciones) y `scoring` (Evaluación Automática). Analítica no tiene schema propio: lee los demás.
 
-Las FK entre schemas son físicas: `content` depende de `catalog` (`skill_id`, `level`) y de `identity` (`created_by`, `requested_by`, `validator_id`); `evaluation` depende de `catalog` (`skill_id`, `role_profile_id`, `level`), de `identity` (`owner_id`) y de `content` (`item_version_id`); `catalog` e `identity` no dependen de nadie. El detalle está en `db.dbml`, `item-types-dictionary.md` y la Figura 3.
+Las FK entre schemas son físicas: `content` depende de `catalog` (`skill_id`, `level`) y de `identity` (`created_by`, `requested_by`, `validator_id`); `evaluation` depende de `catalog` (`skill_id`, `role_profile_id`, `level`), de `identity` (`owner_id`) y de `content` (`item_version_id`); `execution` depende de `evaluation` (`execution_id`, `invitee_id`) y de `content` (`item_version_id`); `scoring` depende de `execution` (`attempt_id`) y de `identity` (`reviewer_id`); `catalog` e `identity` no dependen de nadie. El detalle está en `db.dbml`, `item-types-dictionary.md` y la Figura 3.
 
-**Pendiente de decisión:** qué rol de BD accede a cada schema y de qué forma (por ejemplo, la lectura de `evaluations` desde Ejecución). En el Sprint 2 solo el Constructor accede a `evaluation`; el acceso de Ejecución se decide cuando se construya.
+**Pendiente de decisión:** qué rol de BD accede a cada schema y de qué forma. Hoy todos los módulos usan el mismo usuario de BD: Ejecución, Evaluación Automática y Analítica leen `evaluation` por SQL, y solo el Constructor lo escribe.
 
 **Patrón de eventos:**
 - Productores: `INSERT INTO events.events (type, aggregate_id, payload) VALUES ...`
@@ -308,12 +321,12 @@ GitHub no es un sistema externo del producto: se usa solo como repositorio y CI/
 
 Ver `figures/fig-01-c4-containers.png`.
 
-- Portal de Contenido → Generación de Contenido (REST). Portal de Gestión → Constructor (REST). Portal del Postulante → Ejecución y Analítica (REST + WebSocket).
+- Portal de Contenido → Generación de Contenido (REST). Portal de Gestión → Constructor (REST). Portal del Postulante → Ejecución (REST; sin WebSocket: el timer lo lleva el servidor).
 - Los tres portales → Identidad → Google (login OIDC).
-- Constructor → Catálogo SFIA, Generación de Contenido y Analítica (REST). Generación de Contenido → Catálogo SFIA (REST).
-- Ejecución → `evaluations` (SQL, solo lectura).
+- Portal de Gestión → también Evaluación Automática (resultados y revisión) y Analítica (reportes) (REST). Constructor → Catálogo SFIA y Generación de Contenido (REST), y servidor SMTP para el correo de invitación. Generación de Contenido → Catálogo SFIA (REST).
+- Ejecución, Evaluación Automática y Analítica → `evaluation` (SQL, solo lectura).
 - Generación de Contenido y Evaluación Automática → Proveedor de LLM (API).
-- Ejecución → Evaluación Automática, y todos los módulos → Analítica (eventos en `events`).
+- Evaluación Automática y Analítica leen las sesiones de `execution` por SQL; los módulos registran sus eventos en `events`.
 
 ---
 

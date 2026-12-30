@@ -81,10 +81,10 @@ def test_cada_skill_lleva_sus_niveles_y_se_edita_por_partes(builder_client, doce
     with connect() as conn, conn.cursor() as cur:
         cur.execute("SELECT min_level, max_level FROM catalog.skills WHERE id = %s", (a,))
         sfia = cur.fetchone()
-    r = _crear(builder_client, docente, duration_minutes=60, skills=[_sk(a), _sk(b, 3, 4)])
+    r = _crear(builder_client, docente, skills=[_sk(a), _sk(b, 3, 4)])
     assert r.status_code == 201, r.text
     d = r.json()
-    assert d["status"] == "draft" and d["duration_minutes"] == 60 and d["role_customized"] is False
+    assert d["status"] == "draft" and d["locked"] is False and d["role_customized"] is False
     assert _rangos(d) == {_s(a): (sfia["min_level"], sfia["max_level"]), _s(b): (3, 4)}  # por defecto, los de SFIA
     assert {s["id"]: s["sfia_min_level"] for s in d["skills"]}[_s(a)] == sfia["min_level"]
     ev = d["id"]
@@ -92,8 +92,7 @@ def test_cada_skill_lleva_sus_niveles_y_se_edita_por_partes(builder_client, doce
     assert r.json()["name"] == "Otro nombre" and _rangos(r.json()) == _rangos(d)
     r = _put(builder_client, docente, ev, skills=[_sk(b, 2, 5)])
     assert _rangos(r.json()) == {_s(b): (2, 5)} and r.json()["name"] == "Otro nombre"
-    r = _put(builder_client, docente, ev, duration_minutes=None)  # enviar null borra el valor
-    assert r.json()["duration_minutes"] is None and _rangos(r.json()) == {_s(b): (2, 5)}
+    assert "duration_minutes" not in r.json()  # la duración es de la ejecución (HU-12-4)
 
 
 def test_el_rol_pasa_a_ser_personalizado_al_cambiar_sus_skills(builder_client, docente, rol):
@@ -109,7 +108,7 @@ def test_el_rol_pasa_a_ser_personalizado_al_cambiar_sus_skills(builder_client, d
 
 def test_validaciones_de_las_reglas(builder_client, docente, skill_ids):
     ok = _s(skill_ids[0]["id"])
-    for malo in ({"name": "  "}, {"name": "x" * 101}, {"role_profile_id": _s(uuid.uuid4())}, {"duration_minutes": 0},
+    for malo in ({"name": "  "}, {"name": "x" * 101}, {"role_profile_id": _s(uuid.uuid4())},
                  {"skills": [{"skill_id": ok, "min_level": 5, "max_level": 3}]},
                  {"skills": [{"skill_id": ok, "min_level": 0, "max_level": 3}]},
                  {"skills": [{"skill_id": ok, "min_level": 3, "max_level": 8}]},
@@ -126,9 +125,9 @@ def test_agregar_items_en_orden_y_duracion_recomendada(builder_client, content_c
     ev = _borrador(builder_client, docente, [skill_ids[0]["id"]])
     d = _put(builder_client, docente, ev, item_version_ids=[_s(b[1]), _s(a[1])]).json()
     assert _items(d) == [_s(b[1]), _s(a[1])] and [i["position"] for i in d["items"]] == [1, 2]
-    assert d["recommended_minutes"] == 20 and d["duration_minutes"] is None
-    d = _put(builder_client, docente, ev, item_version_ids=[_s(a[1]), _s(b[1])], duration_minutes=15).json()
-    assert _items(d) == [_s(a[1]), _s(b[1])] and d["duration_minutes"] == 15 and d["recommended_minutes"] == 20
+    assert d["recommended_minutes"] == 20
+    d = _put(builder_client, docente, ev, item_version_ids=[_s(a[1]), _s(b[1])]).json()
+    assert _items(d) == [_s(a[1]), _s(b[1])] and d["recommended_minutes"] == 20
 
 
 def test_un_item_de_una_skill_nueva_se_acepta_al_agregar_la_skill_en_la_misma_peticion(
@@ -166,7 +165,7 @@ def test_items_no_disponibles(builder_client, content_client, docente, skill_ids
     privado_ajeno = _item(content_client, otro, skill_ids[0]["id"], disponible=False)
     publico_ajeno = _item(content_client, otro, skill_ids[0]["id"], disponible=True)
     propio_privado = _item(content_client, docente, skill_ids[0]["id"], disponible=False)
-    inactivo = _item(content_client, docente, skill_ids[0]["id"])
+    inactivo = _item(content_client, docente, skill_ids[0]["id"], disponible=False)  # solo uno privado se desactiva
     content_client.patch(f"/items/{inactivo[0]}/status", json={"status": "inactive"}, headers=docente["headers"])
     ev = _borrador(builder_client, docente, [skill_ids[0]["id"]])
     for malo in (privado_ajeno, inactivo):
@@ -204,11 +203,10 @@ def test_una_evaluacion_es_de_su_dueno_solo_se_modifica_en_borrador_y_se_lista_c
     propia = _borrador(builder_client, docente, [skill_ids[0]["id"]])
     lista = builder_client.get("/evaluations", headers=docente["headers"]).json()
     assert [e["id"] for e in lista] == [propia] and lista[0]["skills_count"] == 1 and lista[0]["items_count"] == 0
-    assert builder_client.get("/evaluations?status=published", headers=docente["headers"]).json() == []
-    assert builder_client.get("/evaluations?status=otro", headers=docente["headers"]).status_code == 400
-    with connect() as conn, conn.cursor() as cur:
-        cur.execute("UPDATE evaluation.evaluations SET status = 'published' WHERE id = %s", (propia,))
-    assert _put(builder_client, docente, propia, name="x").status_code == 400
+    assert builder_client.get("/evaluations?status=discarded", headers=docente["headers"]).json() == []
+    assert builder_client.get("/evaluations?status=published", headers=docente["headers"]).status_code == 400  # ya no existe
+    assert builder_client.post(f"/evaluations/{propia}/discard", headers=docente["headers"]).status_code == 200
+    assert _put(builder_client, docente, propia, name="x").status_code == 400  # una descartada no se modifica
 
 
 # ---------- Ítems disponibles ----------

@@ -1,10 +1,9 @@
 "use client";
 
-// Resumen de una evaluación: cifras, gráficos (tipo de ítem, nivel y forma de corrección) y las skills con sus niveles.
-// Sirve para ver de un vistazo si la prueba está equilibrada antes de publicarla.
+// Resumen de una evaluación: cifras, gráficos (tipo de ítem, nivel, forma de corrección y respuestas correctas en A–D)
+// y las skills con sus niveles. Sirve para ver de un vistazo si la prueba está equilibrada. No tiene acciones (HU-11-14).
 import { colorDe } from "../shared/categorias";
-import { LineaNiveles, Torta } from "../shared/Graficos";
-import { Icono } from "../shared/Estrellas";
+import { Barras, Torta } from "../shared/Graficos";
 import { COLOR_TIPO, IconoTipo } from "../shared/IconoTipo";
 import { Niveles } from "../shared/Niveles";
 import { NOMBRE_TIPO } from "../shared/tipos";
@@ -12,21 +11,21 @@ import type { EvaluationDetail } from "../shared/types";
 
 const ABIERTOS = ["open_question", "coding", "system_design", "debugging"]; // los que no se corrigen solos
 
-interface Props {
-  detalle: EvaluationDetail;
-  /** Si se pasa, el total de minutos lleva un botón para cambiar la duración. */
-  alCambiarDuracion?: () => void;
-}
+interface Props { detalle: EvaluationDetail }
 
-export function ResumenSkills({ detalle, alCambiarDuracion }: Props) {
+export function ResumenSkills({ detalle }: Props) {
   const items = detalle.items;
   const total = items.length;
-  const duracion = detalle.duration_minutes ?? detalle.recommended_minutes;
+  const duracion = detalle.recommended_minutes; // la duración que se usa la fija cada ejecución (HU-12-4)
   const porTipo = Object.keys(NOMBRE_TIPO).map((tipo) => ({
     etiqueta: NOMBRE_TIPO[tipo], valor: items.filter((i) => i.type === tipo).length, color: COLOR_TIPO[tipo], icono: <IconoTipo tipo={tipo} decorativo />,
   }));
   const porNivel: Record<number, number> = {};
   for (const i of items) porNivel[i.level] = (porNivel[i.level] ?? 0) + 1;
+  const letras = ["A", "B", "C", "D"];
+  const correctas = letras.map((l, n) => ({ etiqueta: l, valor: items.filter((i) => i.type === "single_choice" && i.correct_position === n + 1).length }));
+  const vf = [{ etiqueta: "Verdadero", valor: items.filter((i) => i.type === "true_false" && i.correct_answer === true).length },
+              { etiqueta: "Falso", valor: items.filter((i) => i.type === "true_false" && i.correct_answer === false).length }];
   const manuales = items.filter((i) => ABIERTOS.includes(i.type)).length;
   const conItems = detalle.skills.filter((s) => s.items_count > 0);
   const sinItems = detalle.skills.filter((s) => s.items_count === 0);
@@ -45,14 +44,7 @@ export function ResumenSkills({ detalle, alCambiarDuracion }: Props) {
       <div className="resumen-cifras">
         <div><strong>{total}</strong><span className="suave">ítems</span></div>
         <div><strong>{detalle.skills.length}</strong><span className="suave">skills</span></div>
-        <div className="cifra-duracion">
-          {alCambiarDuracion && (
-            <button type="button" className="icono-btn" onClick={alCambiarDuracion} aria-label="Cambiar la duración" title="Cambiar la duración total">
-              <Icono nombre="editar" />
-            </button>
-          )}
-          <span className="cifra-duracion-valor"><strong>{duracion}</strong><span className="suave">min en total</span></span>
-        </div>
+        <div><strong>{duracion}</strong><span className="suave">min recomendados</span></div>
       </div>
       {detalle.role_profile && (
         <p className="suave m-0">Rol de base: {detalle.role_profile.name}{detalle.role_customized ? " (rol personalizado)" : ""}</p>
@@ -60,7 +52,9 @@ export function ResumenSkills({ detalle, alCambiarDuracion }: Props) {
 
       <div className="graficos">
         <Torta titulo="Por tipo de ítem" porciones={porTipo} />
-        <LineaNiveles titulo="Por nivel de responsabilidad" cantidades={porNivel} />
+        <Barras titulo="Por nivel de responsabilidad" datos={[1, 2, 3, 4, 5, 6, 7].map((n) => ({ etiqueta: String(n), valor: porNivel[n] ?? 0 }))} />
+        <Barras titulo="Respuesta correcta (alternativa única)" color="#1f5fbf" datos={correctas} />
+        <Barras titulo="Respuesta correcta (verdadero o falso)" color="#0e8a8a" datos={vf} />
         <Torta titulo="Forma de corrección" porciones={[
           { etiqueta: "Automática", valor: total - manuales, color: "#1f5fbf" },
           { etiqueta: "Con rúbrica", valor: manuales, color: "#b8860b" },

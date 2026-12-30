@@ -1,5 +1,5 @@
 {
-  "version": "1.1",
+  "version": "1.2",
   "descripcion": "Plantilla del prompt de generación de ítems (HU-04, HU-06). Se lee en content/generation/prompts.py. Cada elemento de `plantilla` es una línea del prompt; las líneas '' son separadores en blanco.",
   "como_se_arma": [
     "Se recorre `plantilla` en orden y se reemplazan los {marcadores} por los datos del pedido.",
@@ -44,8 +44,8 @@
     "true_false": "El enunciado debe ser una afirmación que sea claramente verdadera o falsa, según la respuesta correcta indicada para cada ítem.",
     "open_question": "Incluye en `rubric` los 2 criterios propios del problema.",
     "coding": "Los unit_tests deben pasar con reference_solution. starter_code debe contener la función de function_signature.",
-    "system_design": "Al menos un requisito funcional. Incluye en `rubric` los 2 criterios propios del problema.",
-    "debugging": "symptom_observed distinto de symptom_expected; cada hallazgo con line debe apuntar a una línea existente de code (empieza en 1). Incluye en `rubric` los 2 criterios propios del problema."
+    "system_design": "El problema debe ejercitar la skill indicada, no ser un ejemplo genérico. `scenario` da el contexto con cifras. `statement` indica qué entregar y pide mencionar componentes, datos, flujos clave, decisiones con sus trade-offs y riesgos. Entre 3 y 5 requisitos funcionales, entre 2 y 4 no funcionales (al menos uno cuantificado) y al menos una restricción. Alcance según el nivel: 1-2, un componente simple con una o dos decisiones de diseño (por ejemplo, qué almacenar y dónde) y requisitos que se pueden cubrir sin escalabilidad; 3-4, un componente o servicio dentro de un sistema; 5, un sistema completo con trade-offs; 6-7, varios sistemas o restricciones de organización (integración, gobierno, costo). Incluye en `rubric` los 2 criterios propios del problema, con descriptores por calidad (justificación, alternativas consideradas, coherencia con los requisitos) y no por una técnica concreta: acepta diseños distintos y válidos.",
+    "debugging": "Un único defecto raíz: `findings` con un solo elemento. symptom_observed distinto de symptom_expected; el hallazgo con line debe apuntar a una línea existente de code (empieza en 1). Código ajeno de unas 30 líneas como máximo, en un solo archivo y sin dependencias externas. Defecto según el nivel: 1-2, error evidente de lógica, límite o tipo; 3-4, estado compartido, manejo de errores, off-by-one no obvio, consulta o transacción; 5 o más, defecto de diseño o de concurrencia con consecuencias sobre el sistema. El `statement` pide dos textos: «Causa» y «Corrección». Incluye en `rubric` los 2 criterios propios del problema: uno sobre explicar por qué el defecto produce el síntoma y otro sobre que la corrección no rompa otros casos."
   },
   "forma_json_por_tipo": {
     "single_choice": {

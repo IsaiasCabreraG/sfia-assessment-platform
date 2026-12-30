@@ -7,7 +7,7 @@
 #   bash tools/run_all.sh --detener     detiene todo lo de estos puertos y termina
 #
 # Puertos: identity 8001, catalog 8002, llm 8003, content 8004, builder 8005, web 5173. Para pruebas se pueden cambiar con
-# PORT_IDENTITY, PORT_CATALOG, PORT_LLM, PORT_CONTENT, PORT_BUILDER y PORT_WEB (el login con Google solo funciona en los puertos
+# PORT_IDENTITY, PORT_CATALOG, PORT_LLM, PORT_CONTENT, PORT_BUILDER, PORT_WEB, PORT_RUNTIME, PORT_SCORING, PORT_ANALYTICS y PORT_CANDIDATE (el login con Google solo funciona en los puertos
 # por defecto, porque son los registrados en Google).
 set -eo pipefail
 cd "$(dirname "$0")/.."
@@ -17,8 +17,10 @@ MODO="${1:-}"
 case "$MODO" in ""|--reiniciar|--detener) ;; *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;; esac
 
 declare -A PUERTO=( [identity]="${PORT_IDENTITY:-8001}" [catalog]="${PORT_CATALOG:-8002}" [llm]="${PORT_LLM:-8003}"
-                    [content]="${PORT_CONTENT:-8004}" [builder]="${PORT_BUILDER:-8005}" [web]="${PORT_WEB:-5173}" )
-ORDEN=(identity catalog llm content builder web)
+                    [content]="${PORT_CONTENT:-8004}" [builder]="${PORT_BUILDER:-8005}" [web]="${PORT_WEB:-5173}"
+                    [runtime]="${PORT_RUNTIME:-8006}" [scoring]="${PORT_SCORING:-8007}" [analytics]="${PORT_ANALYTICS:-8008}"
+                    [candidato]="${PORT_CANDIDATE:-5174}" )
+ORDEN=(identity catalog llm content builder runtime scoring analytics web candidato)
 LOGS="tools/logs"
 
 escucha() { ss -ltn "sport = :$1" 2>/dev/null | grep -q LISTEN; }
@@ -42,15 +44,21 @@ fi
 preparar_entorno
 cargar_env
 exportar_pythonpath
+# Prototipo: BD local y node_modules enlazados desde el proyecto (Turbopack necesita la raíz real).
+bash tools/bd_local.sh iniciar
+[ -L web/management-portal/node_modules ] && export TURBOPACK_ROOT="$(cd "$(dirname "$(readlink -f web/management-portal/node_modules)")/../.." && pwd)"
 
 # Si se cambió algún puerto, los módulos deben apuntarse entre sí con los nuevos.
-if [ -n "${PORT_IDENTITY}${PORT_CATALOG}${PORT_LLM}${PORT_CONTENT}${PORT_BUILDER}${PORT_WEB}" ]; then
+if [ -n "${PORT_RUNTIME}${PORT_SCORING}${PORT_ANALYTICS}${PORT_CANDIDATE}${PORT_IDENTITY}${PORT_CATALOG}${PORT_LLM}${PORT_CONTENT}${PORT_BUILDER}${PORT_WEB}" ]; then
     export CORS_ORIGINS="http://localhost:${PUERTO[web]}" LLM_URL="http://localhost:${PUERTO[llm]}"
     export CATALOG_URL="http://localhost:${PUERTO[catalog]}"
-    export PORTAL_DOCENTE_URL="http://localhost:${PUERTO[web]}/docente/" PORTAL_VALIDADOR_URL="http://localhost:${PUERTO[web]}/validador/"
+    export PORTAL_DOCENTE_URL="http://localhost:${PUERTO[web]}/docente/" PORTAL_VALIDADOR_URL="http://localhost:${PUERTO[web]}/validador/   http://localhost:${PUERTO[candidato]}/ (postulante)"
     export NEXT_PUBLIC_IDENTITY_URL="http://localhost:${PUERTO[identity]}" NEXT_PUBLIC_CATALOG_URL="http://localhost:${PUERTO[catalog]}"
     export NEXT_PUBLIC_CONTENT_URL="http://localhost:${PUERTO[content]}"
     export NEXT_PUBLIC_BUILDER_URL="http://localhost:${PUERTO[builder]}"
+    export CORS_ORIGINS="http://localhost:${PUERTO[web]},http://localhost:${PUERTO[candidato]}"
+    export NEXT_PUBLIC_SCORING_URL="http://localhost:${PUERTO[scoring]}" NEXT_PUBLIC_ANALYTICS_URL="http://localhost:${PUERTO[analytics]}"
+    export NEXT_PUBLIC_RUNTIME_URL="http://localhost:${PUERTO[runtime]}" NEXT_PUBLIC_POSTULANTE_URL="http://localhost:${PUERTO[candidato]}/"
     [ "${PUERTO[web]}" != 5173 ] && export NEXT_DIST_DIR=".next-${PUERTO[web]}"
 fi
 
@@ -73,6 +81,8 @@ for m in "${ORDEN[@]}"; do
     : > "$LOGS/$m.log"
     if [ "$m" = web ]; then
         PORT="${PUERTO[web]}" bash web/management-portal/run.sh >> "$LOGS/$m.log" 2>&1 &
+    elif [ "$m" = candidato ]; then
+        PORT="${PUERTO[candidato]}" bash web/candidate-portal/run.sh >> "$LOGS/$m.log" 2>&1 &
     else
         "$VENV/bin/uvicorn" "$m.main:app" --port "${PUERTO[$m]}" >> "$LOGS/$m.log" 2>&1 &
     fi
@@ -83,6 +93,7 @@ done
 for m in "${INICIADOS[@]}"; do
     url="http://localhost:${PUERTO[$m]}/health"; limite=40
     [ "$m" = web ] && { url="http://localhost:${PUERTO[web]}/docente/"; limite=120; }
+    [ "$m" = candidato ] && { url="http://localhost:${PUERTO[candidato]}/"; limite=120; }
     ESTADO[$m]="falló (ver $LOGS/$m.log)"
     for _ in $(seq 1 "$limite"); do
         if curl -sf -o /dev/null "$url"; then ESTADO[$m]="iniciado"; break; fi

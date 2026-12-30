@@ -1,7 +1,7 @@
 "use client";
 
-// Acciones sobre una evaluación guardada: duplicar (la forma de «cambiar» una publicada), guardarla como plantilla
-// y descartarla. Las usan el paso 3 y la vista de una evaluación publicada.
+// Acciones sobre una evaluación guardada: duplicar (la forma de «cambiar» una con ejecuciones), guardarla como plantilla
+// y descartarla. Las usa la vista de una evaluación con ejecuciones.
 import { useConfirmar } from "../shared/useConfirmar";
 import { useState, type ReactNode } from "react";
 import { api } from "../shared/api";
@@ -13,8 +13,8 @@ interface Props {
   detalle: EvaluationDetail;
   alAbrir: (id: string) => void;   // abre otra evaluación (el duplicado)
   alSalir: () => void;             // vuelve al listado (tras descartar)
-  puedeDescartar?: boolean;        // una evaluación descartada ya no se descarta de nuevo
-  children?: ReactNode;            // botones propios del paso (por ejemplo, Publicar)
+  puedeDescartar?: boolean;        // no se descarta una ya descartada ni una con ejecuciones abiertas
+  children?: ReactNode;            // botones propios de la vista (por ejemplo, Crear una ejecución)
 }
 
 export function AccionesEvaluacion({ detalle, alAbrir, alSalir, puedeDescartar = true, children }: Props) {

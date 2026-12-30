@@ -17,7 +17,7 @@ from content.types import ITEM_TYPES, OPEN_TYPES
 from shared.config import env
 from shared.db import connect
 from tests.conftest import make_user
-from tests.helpers import borradores, generar, publicar
+from tests.helpers import borradores, forzar_item, generar, publicar
 from tests.samples import llm_answer
 
 TIPOS = list(ITEM_TYPES)
@@ -344,7 +344,7 @@ def test_hu07_c1_solo_se_listan_los_items_activos_y_disponibles_para_expertos(co
     assert privado not in ids_listados(content_client, validador)
     activo = crear_item(content_client, docente, fake_llm, skill_ids[0]["id"])
     inactivo = crear_item(content_client, docente, fake_llm, skill_ids[0]["id"])
-    content_client.patch(f"/items/{inactivo}/status", json={"status": "inactive"}, headers=docente["headers"])
+    forzar_item(inactivo, status="inactive")  # heredado: la API no desactiva ítems públicos (HU-09-2)
     assert activo in ids_listados(content_client, validador) and inactivo not in ids_listados(content_client, validador)
     # El validador no puede pedir los inactivos ni cambiando el parámetro.
     assert inactivo not in ids_listados(content_client, validador, status="inactive")
@@ -430,7 +430,7 @@ def test_hu08_c1_a_c5_veo_skill_rubrica_tiempo_respuesta_correcta_y_enunciado(co
 
 def test_hu09_c1_un_item_esta_activo_o_inactivo(content_client, docente, skill_ids, fake_llm):
     """Un ítem está activo o inactivo."""
-    item_id = crear_item(content_client, docente, fake_llm, skill_ids[0]["id"])
+    item_id = crear_item(content_client, docente, fake_llm, skill_ids[0]["id"], disponible=False)  # solo uno privado se desactiva
     assert detalle(content_client, docente, item_id)["status"] == "active"
     for estado in ("inactive", "active"):
         assert content_client.patch(f"/items/{item_id}/status", json={"status": estado},
@@ -448,7 +448,7 @@ def test_hu09_c2_un_item_activo_se_muestra_y_se_usa_sin_validacion_de_un_experto
     item_id = crear_item(content_client, docente, fake_llm, skill_ids[0]["id"])   # recién generado, sin puntuar
     assert detalle(content_client, docente, item_id)["score"]["count"] == 0
     assert item_id in ids_listados(content_client, docente) and item_id in ids_listados(content_client, validador)
-    content_client.patch(f"/items/{item_id}/status", json={"status": "inactive"}, headers=docente["headers"])
+    forzar_item(item_id, status="inactive")                                         # heredado (HU-09-2)
     assert item_id not in ids_listados(content_client, validador)                  # inactivo: ya no se muestra
     assert content_client.get(f"/items/{item_id}", headers=validador["headers"]).status_code == 404
 

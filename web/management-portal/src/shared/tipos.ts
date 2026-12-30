@@ -3,7 +3,7 @@ export const NOMBRE_TIPO: Record<string, string> = {
   single_choice: "Alternativa única",
   true_false: "Verdadero o falso",
   open_question: "Pregunta de desarrollo",
-  coding: "Coding challenge",
-  system_design: "System design",
-  debugging: "Debugging",
+  coding: "Desafío de programación",
+  system_design: "Diseño de sistemas",
+  debugging: "Depuración",
 };

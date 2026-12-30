@@ -317,6 +317,8 @@ def edit_item(cur, user: AuthUser, item_id: UUID, *, item: dict, estimated_minut
             cur, user.id, current["skill_id"], current["level"], current["type"], 1, estimated_minutes,
             context, "completed")["id"]
     if own:
+        if current["available_to_experts"] and not available_to_experts:
+            raise BadRequest("Un ítem público no se puede volver privado (HU-09-2)")
         repository.set_item_availability(cur, item_id, available_to_experts)
         target_id, number = item_id, current["version"] + 1
     else:
@@ -376,11 +378,27 @@ def set_status(cur, user: AuthUser, item_id: UUID, status: str) -> dict:
     item = _get_visible_item(cur, user, item_id)
     if item["created_by"] != user.id:
         raise Forbidden("Solo el autor del ítem puede activarlo o desactivarlo")
+    if status == "inactive" and item["available_to_experts"]:
+        raise BadRequest("Un ítem público no se puede desactivar: otros docentes pueden estar usándolo (HU-09-2)")
     if item["status"] != status:
         repository.set_item_status(cur, item_id, status)
         if status == "inactive":
             emit_event(cur, "ItemDeactivated", item_id, {"item_id": str(item_id)})
     return {"id": item_id, "status": status}
+
+
+def delete_item(cur, user: AuthUser, item_id: UUID) -> dict:
+    """Elimina un ítem privado propio con todas sus versiones (HU-09-3). Uno público no se elimina. Si alguna versión
+    está en una evaluación o plantilla, no se elimina: primero hay que quitarlo de ahí (el modal del portal lo permite)."""
+    item = _get_visible_item(cur, user, item_id)
+    if item["created_by"] != user.id:
+        raise Forbidden("Solo el autor del ítem puede eliminarlo")
+    if item["available_to_experts"]:
+        raise BadRequest("Un ítem público no se puede eliminar")
+    if not repository.delete_item(cur, item_id):
+        raise BadRequest("El ítem está en evaluaciones o plantillas: quítalo de ahí antes de eliminarlo")
+    emit_event(cur, "ItemDeleted", item_id, {"item_id": str(item_id)})
+    return {"id": item_id}
 
 
 def score_item(cur, user: AuthUser, item_id: UUID, score: Decimal) -> dict:

@@ -2,6 +2,7 @@
 
 // Edición de un borrador antes de publicar. Muestra los campos propios de cada tipo de ítem; las reglas
 // (pesos de la rúbrica que suman 100, una sola opción correcta, etc.) las valida el backend al publicar.
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { Icono } from "../shared/Estrellas";
 import { CRITERIOS_FIJOS, OPEN_TYPES, type CriterioRubrica } from "./tipos";
 
@@ -12,12 +13,22 @@ interface Props {
   onChange: (c: Contenido) => void;
 }
 
+/** Campo de texto que crece con su contenido: se ve todo el texto, sin barra de desplazamiento (HU-13-3). */
+function AutoTexto({ valor, onChange, className, placeholder, disabled, filas = 1 }:
+  { valor: string; onChange: (v: string) => void; className?: string; placeholder?: string; disabled?: boolean; filas?: number }): ReactNode {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el) { el.style.height = "auto"; el.style.height = `${el.scrollHeight + 2}px`; }
+  }, [valor]);
+  return <textarea ref={ref} rows={filas} className={`autotexto ${className ?? ""}`} placeholder={placeholder} disabled={disabled}
+                   value={valor} onChange={(e) => onChange(e.target.value)} />;
+}
+
 function Texto({ etiqueta, valor, onChange, filas = 0 }: { etiqueta: string; valor: string | null; onChange: (v: string) => void; filas?: number }) {
   return (
     <label>{etiqueta}
-      {filas > 0
-        ? <textarea rows={filas} value={valor ?? ""} onChange={(e) => onChange(e.target.value)} />
-        : <input value={valor ?? ""} onChange={(e) => onChange(e.target.value)} />}
+      <AutoTexto valor={valor ?? ""} filas={Math.max(1, filas)} onChange={onChange} />
     </label>
   );
 }
@@ -34,7 +45,7 @@ function Numero({ etiqueta, valor, onChange }: { etiqueta: string; valor: number
 function Lineas({ etiqueta, valor, onChange }: { etiqueta: string; valor: string[]; onChange: (v: string[]) => void }) {
   return (
     <label>{etiqueta} (una por línea)
-      <textarea rows={3} value={valor.join("\n")} onChange={(e) => onChange(e.target.value.split("\n"))} />
+      <AutoTexto filas={3} valor={valor.join("\n")} onChange={(v) => onChange(v.split("\n"))} />
     </label>
   );
 }
@@ -51,7 +62,7 @@ function Opciones({ c, set }: { c: Contenido; set: (cambio: Contenido) => void }
           <span className="letra">{String.fromCharCode(65 + i)}</span>
           <input type="radio" name="correcta" checked={o.is_correct}
                  onChange={() => set({ options: opciones.map((x, j) => ({ ...x, is_correct: j === i })) })} />
-          <input className="crece" value={o.text} onChange={(e) => cambiar(i, { text: e.target.value })} />
+          <AutoTexto className="crece" valor={o.text} onChange={(v) => cambiar(i, { text: v })} />
           <button type="button" className="icono-btn peligro" aria-label="Quitar" title="Quitar" disabled={opciones.length <= 2} onClick={() => set({ options: opciones.filter((_, j) => j !== i) })}><Icono nombre="descartar" /></button>
         </div>
       ))}
@@ -71,7 +82,7 @@ function Hallazgos({ c, set }: { c: Contenido; set: (cambio: Contenido) => void 
         <div key={i} className="tipo-fila">
           <input type="number" min="1" placeholder="Línea" className="corto" value={h.line ?? ""}
                  onChange={(e) => cambiar(i, { line: e.target.value ? Number(e.target.value) : null })} />
-          <input className="crece" placeholder="Causa esperada" value={h.description} onChange={(e) => cambiar(i, { description: e.target.value })} />
+          <AutoTexto className="crece" placeholder="Causa esperada" valor={h.description} onChange={(v) => cambiar(i, { description: v })} />
           <button type="button" className="icono-btn peligro" aria-label="Quitar" title="Quitar" disabled={hallazgos.length <= 1} onClick={() => set({ findings: hallazgos.filter((_, j) => j !== i) })}><Icono nombre="descartar" /></button>
         </div>
       ))}
@@ -104,8 +115,8 @@ function Rubrica({ type, c, set }: { type: string; c: Contenido; set: (cambio: C
           </div>
           {k.levels.map((l, n) => (
             <label key={l.score}>Puntaje {l.score}
-              <input value={l.descriptor} disabled={fijo}
-                     onChange={(e) => cambiar(i, { levels: k.levels.map((x, m) => (m === n ? { ...x, descriptor: e.target.value } : x)) })} />
+              <AutoTexto valor={l.descriptor} disabled={fijo}
+                         onChange={(v) => cambiar(i, { levels: k.levels.map((x, m) => (m === n ? { ...x, descriptor: v } : x)) })} />
             </label>
           ))}
         </div>

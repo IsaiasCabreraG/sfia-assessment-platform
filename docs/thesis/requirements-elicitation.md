@@ -13,7 +13,6 @@
 | Versión | Fecha      | Autor          | Descripción     |
 | ------- | ---------- | -------------- | --------------- |
 | 0.1     | 18/10/2026 | Isaias Cabrera | Versión inicial |
-| 0.2     | 28/10/2026 | Isaias Cabrera | Se agregan RF-27 a RF-31 (revisión de borradores antes de publicar); se ajustan RF-01, RF-02, RF-06 y RF-07 |
 
 ---
 
@@ -21,15 +20,38 @@
 
 ### 1.1 Propósito
 
-Este documento tiene como propósito mejorar la evaluación de habilidades en ingeniería de software, de modo que apoye tanto la contratación de personal como la validación de conocimientos académicos.
+<!-- Para qué sirve este documento y a quién va dirigido. -->
 
 ### 1.2 Alcance
 
 Plataforma web de evaluación técnica y práctica de habilidades en ingeniería de software basada en SFIA, con generación de contenidos asistida por IA validada por expertos, constructor visual de evaluaciones, ejecución de evaluaciones y corrección automática diferenciada por tipo de ejercicio.
 
-**Dentro del alcance:** login con Google, banco de ítems con validación experta, constructor visual, runtime de sesiones, corrección automática y revisión manual de casos fallidos.
+**Dentro del alcance (según `objectives.md`):** login con Google, banco de ítems con validación experta, constructor visual, runtime de sesiones, corrección automática y revisión manual de casos fallidos.
 
-**Fuera del alcance:** analítica avanzada, multi-tenancy, gestión de roles, integración de repos/PRs de GitHub para ejercicios tipo proyecto, tutor socrático y apoyo agéntico para la revisión de ítems por expertos.
+**Fuera del alcance (según `objectives.md` y `modules.md`):** analítica avanzada, multi-tenancy, gestión de roles, integración de repos/PRs de GitHub para ejercicios tipo proyecto, SSO empresarial y ATS (fase 2).
+
+**Fuera del alcance:** tutor socrático (decisión del autor).
+
+### 1.3 Definiciones, acrónimos y abreviaturas
+
+| Término        | Definición                                                                                       |
+| -------------- | ------------------------------------------------------------------------------------------------ |
+| SFIA           | Skills Framework for the Information Age: taxonomía de skills con niveles de responsabilidad 1-7 |
+| OIDC           | OpenID Connect, protocolo usado para el login con Google                                         |
+| LLM-as-judge   | Uso de un modelo de lenguaje para calificar respuestas abiertas con una rúbrica estructurada     |
+| Ítem           | Pregunta, ejercicio técnico o simulación evaluable                                               |
+| Rúbrica        | Criterios, pesos y umbrales para calificar un ítem                                               |
+| Modo unificado | Toda sesión es práctica hasta que el evaluador la marca como oficial                             |
+| `share_token`  | Token del link compartible que se genera al publicar una evaluación                              |
+
+### 1.4 Referencias
+
+- `docs/thesis/summary.md` (resumen del proyecto)
+- `docs/thesis/objectives.md` (objetivo general y OE1-OE5)
+- `docs/thesis/competitors.md` (análisis de competidores)
+- `docs/architecture/vision.md` (acuerdos de visión)
+- `docs/architecture/modules.md` (módulos lógicos)
+- Behroozi et al. (2020), ansiedad de desempeño en entrevistas técnicas (citada en `summary.md`)
 
 ## 2. Contexto del problema
 
@@ -76,73 +98,69 @@ Impactos declarados en `summary.md`: menor costo y tiempo en selección, mayor e
 
 ### 5.1 Sesión EL-03
 
-- **Fecha:** 16/10/2026
-- **Participantes:** Isaías Cabrera (desarrollador), Valeria Henríquez (copatrocinante y cliente), Juan Pablo Salazar (patrocinante)
+- **Fecha:**
+- **Participantes:**
 - **Hallazgos / necesidades:**
-  - Los ítems se crean por skill: el docente/reclutador indica por cada skill el tiempo estimado, la cantidad de ítems y el nivel de responsabilidad (RF-06).
-  - El validador necesita revisar los ítems pendientes: filtrarlos por skill, rol y estado (RF-07) y ver sus atributos completos: skill objetivo, rúbrica, tiempo estimado, respuesta correcta y enunciado (RF-08).
-  - El docente/reclutador debe poder intervenir los ítems generados, ya sea modificándolos manualmente (RF-13) o regenerándolos con un nuevo contexto (RF-14).
-  - Los ítems modificados se conservan en un banco personal del docente/reclutador (RF-15).
 
 <!-- Repetir por cada sesión. -->
 
 ## 6. Requisitos identificados
 
-> Los requisitos de abajo salen de la revisión de literatura, la elicitación de requisitos y la idea inicial del proyecto.
+> Los requisitos de abajo salen de los revision de literatura, elicitacion de requisitos y la idea inicial del proyecto.
 
 ### 6.1 Requisitos funcionales
 
 | ID    | Actor              | Módulo         | Descripción                                                                                                                                                       |
-| ----- | ------------------ | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| RF-01 | Usuario            | Autenticación  | El usuario puede iniciar sesión con su cuenta de Google (OIDC) y mantener su sesión sin volver a entrar mientras la usa. |
-| RF-02 | Sistema            | Catálogo SFIA  | El sistema ofrece el catálogo SFIA (skills con sus niveles mínimo y máximo, niveles 1-7 y perfiles de rol predefinidos) y el portal remite a su sitio oficial.                                                                           |
-| RF-03 | Sistema            | Banco de ítems | El sistema asocia cada ítem a una skill y a un nivel de responsabilidad SFIA.                                                                                     |
+| ----- |:------------------ | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RF-01 | Usuario            | Autenticación  | El usuario puede iniciar sesión con su cuenta de Google (OIDC).                                                                                                   |
+| RF-02 | Sistema            | Catálogo SFIA  | El sistema ofrece el catálogo SFIA: skills, niveles 1-7 y perfiles de rol predefinidos.                                                                           |
+| RF-03 | Sistema            | Banco de ítems | El sistema mapea cada ítem a skills y niveles SFIA.                                                                                                               |
 | RF-04 | Sistema            | Banco de ítems | El sistema genera con IA borradores de preguntas, ejercicios y rúbricas.                                                                                          |
-| RF-05 | Validador          | Banco de ítems | El validador puede puntuar de 1 a 5 estrellas enteras los ítems generados por IA (1 estrella mala, 3 media, 5 buena pregunta). Un mismo ítem puede ser puntuado por distintos validadores. |
-| RF-06 | Docente/Reclutador | Banco de ítems | El docente/reclutador puede generar ítems de una o varias skills, indicando por cada skill el nivel de responsabilidad y, por cada tipo de ítem, la cantidad y el tiempo estimado de cada ítem, y un contexto opcional por skill. |
-| RF-07 | Validador          | Banco de ítems | El validador puede filtrar los ítems activos y disponibles para expertos por skill, rol (a través de las skills del perfil), nivel de responsabilidad y puntuación, distinguiendo los ítems sin puntuar de los puntuados.                    |
-| RF-08 | Validador          | Banco de ítems | El validador puede ver los atributos de un ítem: la skill a la que apunta, su rúbrica, el tiempo estimado, la respuesta correcta y el enunciado.                  |
-| RF-09 | Sistema            | Banco de ítems | El sistema maneja los estados activo e inactivo de los ítems.                                                                                                     |
-| RF-10 | Sistema            | Banco de ítems | El sistema soporta los tipos alternativa única, verdadero o falso, pregunta de desarrollo, coding challenge, system design y debugging.                           |
-| RF-11 | Docente/Reclutador | Constructor    | El docente/reclutador puede armar una evaluación con plantillas de perfiles SFIA y un editor visual drag-and-drop.                                                |
-| RF-12 | Docente/Reclutador | Constructor    | El docente/reclutador puede guardar una evaluación como plantilla o publicarla.                                                                                   |
-| RF-13 | Docente/Reclutador | Constructor    | El docente/reclutador puede modificar un ítem manualmente según estime conveniente.                                                                               |
-| RF-14 | Docente/Reclutador | Constructor    | El docente/reclutador puede regenerar un ítem con un nuevo contexto, manteniendo su tipo.                                                                    |
-| RF-15 | Sistema            | Banco de ítems | El sistema guarda los ítems modificados por un docente/reclutador en su banco de ítems personal. **Fusionado en RF-26.**                                          |
-| RF-16 | Sistema            | Constructor    | El sistema genera un link compartible con `share_token` al publicar una evaluación.                                                                               |
-| RF-17 | Alumno/Postulante  | Runtime        | El alumno/postulante puede iniciar una sesión de evaluación desde un link compartido.                                                                             |
-| RF-18 | Sistema            | Runtime        | El sistema entrega los ítems de uno en uno con timer en tiempo real durante la sesión.                                                                            |
-| RF-19 | Sistema            | Runtime        | El sistema persiste los intentos y las respuestas.                                                                                                                |
-| RF-20 | Sistema            | Corrección     | El sistema corrige las preguntas cerradas por comparación exacta.                                                                                                 |
-| RF-21 | Sistema            | Corrección     | El sistema corrige los coding challenges con tests unitarios en contenedor aislado.                                                                               |
-| RF-22 | Sistema            | Corrección     | El sistema recomienda una corrección para las respuestas abiertas (preguntas de desarrollo, system design y debugging) con LLM-as-judge y rúbricas estructuradas. |
-| RF-23 | Docente/Reclutador | Corrección     | El docente/reclutador puede revisar manualmente los ítems.                                                                                                        |
-| RF-24 | Sistema            | Reportes       | El sistema genera reportes con puntaje final, desglose por skill SFIA (radar, gaps), proceso (tiempo, intentos, patrones) y benchmarking (percentiles).           |
-| RF-25 | Docente/Reclutador | Banco de ítems | El docente/reclutador puede ver el promedio de las puntuaciones de un ítem y la cantidad de puntuaciones que recibió.                                             |
-| RF-26 | Sistema            | Banco de ítems | El sistema crea una nueva versión del ítem al regenerarlo con un nuevo contexto o modificarlo a mano, y registra su origen; las puntuaciones quedan solo en la versión anterior. La versión nueva queda en el banco personal del docente/reclutador (RF-15); si el ítem es de otro docente, el sistema crea una copia propia y el original no cambia. |
-| RF-27 | Docente/Reclutador | Banco de ítems | El docente/reclutador puede revisar los borradores generados por la IA antes de publicarlos; no se guardan hasta que los publica. |
-| RF-28 | Docente/Reclutador | Banco de ítems | El docente/reclutador puede modificar un borrador antes de publicarlo. |
-| RF-29 | Docente/Reclutador | Banco de ítems | El docente/reclutador puede regenerar un borrador antes de publicarlo, con un comentario opcional para la IA. |
-| RF-30 | Docente/Reclutador | Banco de ítems | El docente/reclutador puede descartar y restaurar borradores antes de publicarlos. |
-| RF-31 | Docente/Reclutador | Banco de ítems | El docente/reclutador puede publicar los borradores revisados y elegir si quedan disponibles para expertos o de uso privado. |
+| RF-05 | Validador          | Banco de ítems | El validador puede aprobar o rechazar los ítems generados por IA.                                                                                                 |
+|       | Reclutador/Docente | Banco de items | El reclutador/docente puede crear items de una skill en especifico, especificando su el timpo estimado, cantidad de item y nivel de reponsabilidad por cada skill |
+|       | Recluatdor/docente |                |                                                                                                                                                                   |
+|       | Validador          | Banco de items | El validador puede filtrar los items pendientes, segun skill, roll y Pendiente, aprobadas, rechazadas.                                                            |
+|       | Validador          | Banco de items | El validador puede ver atributos del items, tanto como a que skill apunta, su rubrica, el tiempo estimado, respuesta correcta y anunciado                         |
+| RF-06 | Sistema            | Banco de ítems | El sistema versiona los ítems y maneja los estados draft, validado y deprecado.                                                                                   |
+| RF-07 | Sistema            | Banco de ítems | El sistema soporta los tipos preguntas cerradas, coding challenges, system design y debugging / code review.                                                      |
+| RF-08 | Evaluador          | Constructor    | El evaluador puede armar una evaluación con plantillas de perfiles SFIA y un editor visual drag-and-drop .                                                        |
+| RF-09 | Evaluador          | Constructor    | El evaluador puede guardar una evaluación como plantilla o publicarla.                                                                                            |
+|       | reclutador/docente |                | El evaluador puede modificar un item manualmente segun estime conveniente                                                                                         |
+|       | reclutador/docente |                | el reclutador / docente puede regenerar un item con nuevo contexto                                                                                                |
+|       | Sistema            |                | El sistema guarda los items modificados por un reclutador/docente en su banco de items personal                                                                   |
+| RF-10 | Sistema            | Constructor    | El sistema genera un link compartible con `share_token` al publicar una evaluación.                                                                               |
+| RF-11 | Evaluado           | Runtime        | El evaluado puede iniciar una sesión de evaluación desde un link compartido.                                                                                      |
+| RF-12 | Sistema            | Runtime        | El sistema entrega los ítems de uno en uno con timer en tiempo real durante la sesión.                                                                            |
+| RF-13 | Sistema            | Runtime        | El sistema persiste los intentos y las respuestas.                                                                                                                |
+| RF-15 | Sistema            | Corrección     | El sistema corrige las preguntas cerradas por comparación exacta.                                                                                                 |
+| RF-16 | Sistema            | Corrección     | El sistema corrige los coding challenges con tests unitarios en contenedor aislado.                                                                               |
+| RF-17 | Sistema            | Corrección     | El sistema da una recomendacion de correcion las respuestas abiertas (system design, debugging) con LLM-as-judge y rúbricas estructuradas.                        |
+| RF-18 | Evaluador          | Corrección     | El evaluador puede revisar manualmente los ítems.                                                                                                                 |
+| RF-19 | Sistema            | Reportes       | El sistema genera reportes con puntaje final, desglose por skill SFIA (radar, gaps), proceso (tiempo, intentos, patrones) y benchmarking (percentiles).           |
 
 ### 6.2 Requisitos no funcionales
 
-| ID  | Categoría | Descripción |
-| --- | --------- | ----------- |
-|     |           |             |
+| ID     | Categoría      | Descripción                                                                                |
+| ------ | -------------- | ------------------------------------------------------------------------------------------ |
+| RNF-01 | Rendimiento    | Timer en tiempo real durante la sesión                                                     |
+| RNF-02 | Rendimiento    | La corrección de coding y respuestas abiertas es asíncrona                                 |
+| RNF-03 | Seguridad      | La ejecución de código de los postulantes ocurre en contenedor aislado                     |
+| RNF-04 | Seguridad      | Autenticación con Google (OIDC) y sesión con JWT                                           |
+| RNF-05 | Usabilidad     | Se mide con un piloto con estudiantes (20-60 por semestre) o focus groups                  |
+| RNF-06 | Confiabilidad  | Acuerdo entre corrección automática y evaluadores humanos en al menos 3 tipos de ejercicio |
+| RNF-07 | Disponibilidad |                                                                                            |
 
 ### 6.3 Restricciones y reglas de negocio
 
-| ID    | Descripción                                                                                                           |
-| ----- | --------------------------------------------------------------------------------------------------------------------- |
-| RN-01 | Los contenidos los genera la IA y pueden ser validados por un experto; no todos requieren validación (modelo híbrido) |
-| RN-02 | SFIA es la taxonomía base: skills con niveles de responsabilidad 1-7                                                  |
-| RN-03 | Reclutador y Docente son usuarios equivalentes: la evaluación no cambia por tipo de usuario                           |
-| RN-04 | La evaluación lleva un único campo "Contexto" (empresa, cargo o curso)                                                |
-| RN-05 | El docente/reclutador decide qué sesión cuenta como oficial                                                           |
-| RN-06 | La corrección automática tiene límites: no cubre todo tipo de ejercicio                                               |
-| RN-07 | GitHub se usa solo como repositorio y CI/CD del desarrollo, no como integración del producto                          |
+| ID    | Descripción                                                                                  | Fuente                   |
+| ----- | -------------------------------------------------------------------------------------------- | ------------------------ |
+| RN-01 | Los contenidos los genera la IA y los valida un experto (modelo híbrido)                     | `vision.md`              |
+| RN-02 | SFIA es la taxonomía base: skills con niveles de responsabilidad 1-7                         | `vision.md`              |
+| RN-03 | Reclutador y Docente son usuarios equivalentes: la evaluación no cambia por tipo de usuario  | decisión de arquitectura |
+| RN-04 | La evaluación lleva un único campo "Contexto" (empresa, cargo o curso)                       | decisión de arquitectura |
+| RN-05 | El evaluador decide qué sesión cuenta como oficial                                           | `vision.md`              |
+| RN-06 | La corrección automática tiene límites: no cubre todo tipo de ejercicio                      | `modules.md` §5          |
+| RN-07 | GitHub se usa solo como repositorio y CI/CD del desarrollo, no como integración del producto | `objectives.md`          |
 
 ### 6.4 Supuestos y dependencias
 
@@ -154,26 +172,40 @@ Impactos declarados en `summary.md`: menor costo y tiempo en selección, mayor e
 | SUP-04 | Supuesto    | Disponibilidad de expertos para validar ítems                                                 |
 | SUP-05 | Supuesto    | Disponibilidad de estudiantes para el piloto (20-60 por semestre)                             |
 
-## 7. Conflictos, ambigüedades y pendientes
+## 7. Priorización
+
+<!-- Método usado (p. ej. MoSCoW) y resultado. Aún no definido: `vision.md` solo fija el MVP "por definir". -->
+
+| ID requisito | Prioridad | Justificación |
+| ------------ | --------- | ------------- |
+|              |           |               |
+
+## 8. Conflictos, ambigüedades y pendientes
 
 | ID    | Descripción                                                                                                                | Requisitos afectados | Resolución propuesta | Estado  |
 | ----- | -------------------------------------------------------------------------------------------------------------------------- | -------------------- | -------------------- | ------- |
-| CP-01 | Multi-tenancy sin decidir                                                                                                  |                      |                      | Abierto |
-| CP-02 | Categorización de métodos de evaluación por tipo de ejercicio, pendiente                                                   | RF-20, RF-21, RF-22  |                      | Abierto |
-| CP-03 | Definición del MVP                                                                                                         |                      |                      | Abierto |
-| CP-04 | Organización de la BD y del acceso de cada módulo, sin decidir                                                             |                      |                      | Abierto |
-| CP-05 | Quién puede abrir un link compartido, sin decidir                                                                          | RF-16, RF-17         |                      | Abierto |
-| CP-06 | Roles teacher / student / candidate: es una suposición, sin confirmar. Además, `objectives.md` difiere la gestión de roles |                      |                      | Abierto |
-| CP-07 | `modules.md` define memberships y roles, pero `objectives.md` deja fuera la gestión de roles y la multi-tenancy            |                      |                      | Abierto |
+| CP-02 | Multi-tenancy sin decidir                                                                                                  |                      |                      | Abierto |
+| CP-03 | Categorización de métodos de evaluación por tipo de ejercicio, pendiente                                                   | RF-15, RF-16, RF-17  |                      | Abierto |
+| CP-04 | Definición del MVP                                                                                                         |                      |                      | Abierto |
+| CP-05 | Organización de la BD y del acceso de cada módulo, sin decidir                                                             |                      |                      | Abierto |
+| CP-06 | Quién puede abrir un link compartido, sin decidir                                                                          | RF-10, RF-11         |                      | Abierto |
+| CP-07 | Roles teacher / student / candidate: es una suposición, sin confirmar. Además, `objectives.md` difiere la gestión de roles |                      |                      | Abierto |
+| CP-08 | `modules.md` define memberships y roles, pero `objectives.md` deja fuera la gestión de roles y la multi-tenancy            |                      |                      | Abierto |
 
-## 8. Validación y trazabilidad
+## 9. Validación y trazabilidad
 
-### 8.1 Validación con stakeholders
+### 9.1 Validación con stakeholders
 
 <!-- Cómo y cuándo se confirmaron los requisitos. -->
 
-### 8.2 Matriz de trazabilidad
+### 9.2 Matriz de trazabilidad
 
 | Requisito | Fuente (sesión / stakeholder) | Validado por | Fecha |
 | --------- | ----------------------------- | ------------ | ----- |
 | RF-01     |                               |              |       |
+
+## Anexos
+
+- A. Guiones de entrevista / cuestionarios
+- B. Actas y transcripciones
+- C. Bocetos y mock-ups

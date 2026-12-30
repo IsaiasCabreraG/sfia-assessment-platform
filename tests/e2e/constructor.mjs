@@ -1,15 +1,24 @@
-// Prueba E2E del Constructor de evaluaciones en el Portal Docente (HU-11, HU-12, HU-38). Crece con cada entrega.
-// Entrega 4a: listado de evaluaciones y paso 1 (reglas): skills con niveles propios, roles, rol personalizado,
-// rol propio y plantillas.
-// Entrega 4b: paso 2 (ítems): banco que solo ofrece lo que cumple las reglas, orden con dnd-kit y ficha
-// de la versión fijada.
-// Entrega 4c: paso 3 (publicación), evaluación publicada en solo lectura, guardar como plantilla, pestañas Plantillas y
-// Mis roles, y el aviso al desactivar un ítem usado.
+// Prueba E2E del Constructor y de las ejecuciones en el Portal Docente cuando termina el Sprint 2 (HU-09-3, HU-11, HU-12, HU-16,
+// HU-32, HU-33, HU-38): armado en una sola pantalla con guardado automático, ítems que salen de los disponibles, «agregar todos»,
+// resumen sin acciones, edición de un ítem dentro de la evaluación, ejecuciones con invitados y token, bloqueo de la evaluación,
+// plantillas, mis roles en un modal y eliminar un ítem privado.
 // Uso: node constructor.mjs <url-del-portal> <archivo-de-sesiones.json>
 import { readFileSync } from "node:fs";
 import { chromium } from "/mnt/c/Users/isaia/Repositorios/Tesis/poc/tests/e2e/node_modules/playwright/index.mjs";
 
-/** Responde al diálogo «Confirmar» del portal (ya no se usa window.confirm) y devuelve su mensaje. */
+const BUILDER = "http://localhost:9005", CATALOG = "http://localhost:9002", CONTENT = "http://localhost:9004"; // puertos de run_e2e.sh
+const [portal, archivoSesiones] = process.argv.slice(2);
+const sesion = JSON.parse(readFileSync(archivoSesiones, "utf-8")).constructor_docente;
+const pasos = [];
+const paso = (nombre) => { pasos.push(nombre); console.log("✓", nombre); };
+const esperar = async (cond, ms = 15000) => { const t0 = Date.now(); while (!(await cond())) { if (Date.now() - t0 > ms) throw new Error("timeout"); await new Promise((r) => setTimeout(r, 200)); } };
+
+async function llamar(metodo, url, cuerpo) {
+  const r = await fetch(url, { method: metodo, headers: { Authorization: `Bearer ${sesion.access}`, "Content-Type": "application/json" }, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
+  const datos = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(`${metodo} ${url} → ${r.status} ${JSON.stringify(datos)}`);
+  return datos;
+}
 async function confirmar(page, aceptar = true) {
   const d = page.getByRole("dialog", { name: "Confirmar" });
   await d.waitFor();
@@ -19,27 +28,21 @@ async function confirmar(page, aceptar = true) {
   return mensaje;
 }
 
-const BUILDER = "http://localhost:9005", CATALOG = "http://localhost:9002", CONTENT = "http://localhost:9004"; // puertos de run_e2e.sh
-const [portal, archivoSesiones] = process.argv.slice(2);
-const sesiones = JSON.parse(readFileSync(archivoSesiones, "utf-8"));
-const sesion = sesiones.constructor_docente;
-const pasos = [];
-const paso = (nombre) => { pasos.push(nombre); console.log("✓", nombre); };
-const esperar = async (cond, ms = 15000) => { const t0 = Date.now(); while (!(await cond())) { if (Date.now() - t0 > ms) throw new Error("timeout"); await new Promise((r) => setTimeout(r, 200)); } };
-
-/** Llamada directa al backend, para preparar datos y comprobar lo que quedó guardado. */
-async function llamar(metodo, url, cuerpo) {
-  const r = await fetch(url, { method: metodo, headers: { Authorization: `Bearer ${sesion.access}`, "Content-Type": "application/json" },
-    body: cuerpo ? JSON.stringify(cuerpo) : undefined });
-  const datos = await r.json().catch(() => null);
-  if (!r.ok) throw new Error(`${metodo} ${url} → ${r.status} ${JSON.stringify(datos)}`);
-  return datos;
-}
-
 const sufijo = Date.now().toString(36);
-const nombreEvaluacion = `Constructor E2E ${sufijo}`, nombreRolPropio = `Rol propio E2E ${sufijo}`;
+const nombreEv = `Armado E2E ${sufijo}`, nombreRol = `Rol E2E ${sufijo}`;
 const catalogo = await llamar("GET", `${CATALOG}/skills`);
-const sfia = (codigo) => catalogo.find((s) => s.code === codigo);
+const prog = catalogo.find((s) => s.code === "PROG");
+const sinItems = catalogo.find((s) => s.code === "ITOP") ?? catalogo.at(-1);
+
+async function publicar(enunciado, disponible = true, nivel = 3) {
+  const r = await llamar("POST", `${CONTENT}/items/publish`, { available_to_experts: disponible, groups: [{ skill_id: prog.id, level: nivel, item_type: "single_choice",
+    estimated_minutes: 5, context: null, items: [{ statement: enunciado, evaluation_goal: "E2E", options: [{ text: "A", is_correct: false }, { text: "B", is_correct: true }, { text: "C", is_correct: false }, { text: "D", is_correct: false }] }] }] });
+  return r.items[0];
+}
+const enun = (n) => `Ítem ${n} ${sufijo}`;
+const publicos = [];
+for (const n of [1, 2, 3]) publicos.push(await publicar(enun(n)));
+const privado = await publicar(enun("privado"), false);
 
 const browser = await chromium.launch();
 const ctx = await browser.newContext();
@@ -48,345 +51,181 @@ const page = await ctx.newPage();
 const errores = [];
 page.on("pageerror", (e) => errores.push(String(e)));
 page.on("console", (m) => { if (m.type() === "error") errores.push(m.text()); });
-
-const botonExacto = (nombre) => page.getByRole("button", { name: nombre, exact: true });
-const filasSkill = () => page.locator(".skill-eval");
-const filaSkill = (codigo) => page.locator(".skill-eval", { has: page.locator(".skill-codigo", { hasText: new RegExp(`^${codigo}$`) }) });
-/** Abre «Añadir una skill», busca por código y elige la skill. */
-async function anadirSkill(codigo) {
-  await botonExacto("Añadir una skill").click();
-  await page.getByLabel("Buscar skill").fill(codigo);
-  await page.locator("button.skill-opcion", { has: page.locator(".codigo", { hasText: new RegExp(`^${codigo}$`) }) }).first().click();
-}
+const boton = (n) => page.getByRole("button", { name: n, exact: true });
+const filaDisponible = (texto) => page.locator(".fila-banco-contenedor", { hasText: texto });
+const filaEnEvaluacion = (texto) => page.locator(".fila-eval-contenedor", { hasText: texto });
 
 try {
   await page.goto(`${portal}/docente/`);
-  await botonExacto("Constructor").click();
+  await boton("Constructor").click();
   await page.getByRole("heading", { name: "Mis evaluaciones" }).waitFor();
-  await page.getByText("No hay evaluaciones en borrador.").waitFor();
-  paso("[constructor] la pestaña abre «Mis evaluaciones», vacía para un docente nuevo");
+  for (const p of ["Evaluaciones", "Ejecuciones", "Plantillas", "Mis roles"]) await page.getByRole("tab", { name: p }).waitFor();
+  await page.getByText("No hay evaluaciones activas.").waitFor();
+  paso("[constructor] pestañas Evaluaciones, Ejecuciones, Plantillas y Mis roles; la lista parte vacía");
 
-  // Paso 1: una evaluación nueva con skills, cada una con sus propios niveles
-  await botonExacto("+ Nueva evaluación").click();
-  await page.getByRole("heading", { name: "Nueva evaluación" }).waitFor();
-  for (const texto of ["Ítems", "Publicación"]) await page.locator(".paso-item", { hasText: texto }).waitFor();
-  await page.getByLabel("Nombre de la evaluación").fill(nombreEvaluacion);
-  await anadirSkill("PROG");
-  const prog = sfia("PROG");
-  const rangoEnPantalla = async (codigo) => {
-    const marcados = await page.getByRole("group", { name: `Niveles de ${codigo}` }).locator("button[aria-pressed=true]").evaluateAll((bs) => bs.map((b) => Number(b.dataset.nivel)));
-    return [Math.min(...marcados), Math.max(...marcados)];
-  };
-  const [minPantalla, maxPantalla] = await rangoEnPantalla("PROG");
-  if (minPantalla !== prog.min_level || maxPantalla !== prog.max_level) throw new Error("la skill debe partir del rango que SFIA define para ella");
-  const nuevoMin = Math.min(prog.min_level + 1, prog.max_level);
-  const grupo = page.getByRole("group", { name: "Niveles de PROG" });
-  await grupo.getByRole("button", { name: "Nivel 7", exact: true }).click();   // un nivel y luego otro eligen el rango (se puede salir del rango SFIA)
-  await grupo.getByRole("button", { name: `Nivel ${nuevoMin}`, exact: true }).click();
-  const [lo, hi] = await rangoEnPantalla("PROG");
-  if (lo !== nuevoMin || hi !== 7) throw new Error(`el rango elegido es ${lo}-${hi}, se esperaba ${nuevoMin}-7`);
-  if (prog.max_level < 7) await filaSkill("PROG").getByText("fuera del rango SFIA").waitFor();
-  // Al pasar el cursor, la skill se expande con su descripción y lo que significa cada nivel
-  await filaSkill("PROG").hover();
-  await esperar(async () => !(await filaSkill("PROG").locator(".ficha-skill").innerText()).includes("Cargando la descripción"));
-  await esperar(async () => (await filaSkill("PROG").locator(".ficha-niveles li").count()) === prog.max_level - prog.min_level + 1);
-  paso("[HU-11-2] al pasar el cursor, la skill muestra su descripción y sus niveles");
-  paso("[HU-11-2] cada skill muestra sus niveles como cuadritos (por defecto los de SFIA), editables por skill");
+  // HU-11-5 y HU-11-15: un solo paso (Armado) y guardado automático, sin botón de guardar
+  await boton("+ Nueva evaluación").click();
+  for (const t of ["Armado", "Resumen"]) await page.locator(".paso-item", { hasText: t }).waitFor();
+  if (await page.locator(".paso-item", { hasText: /Reglas|Publicación/ }).count()) throw new Error("ya no hay pasos de Reglas ni de Publicación");
+  if (await boton("Guardar").count()) throw new Error("el constructor guarda solo: no debe haber botón «Guardar»");
+  await page.getByLabel("Nombre de la evaluación").fill(nombreEv);
+  await page.getByLabel("Nombre de la evaluación").press("Enter");
+  await esperar(async () => (await llamar("GET", `${BUILDER}/evaluations`)).some((e) => e.name === nombreEv));
+  paso("[HU-11-15] al escribir el nombre la evaluación se crea y se guarda sola, sin botón de guardar");
 
-  // Skills de un rol: core y related solo se ven en la ventana; el rol queda como base y al cambiar las skills es personalizado
-  await page.getByRole("button", { name: "Añadir desde un rol", exact: true }).click();
-  const dialogo = page.getByRole("dialog", { name: "Añadir skills de un rol" });
-  await dialogo.getByLabel("Buscar rol").fill("Accessibility practitioners");
-  await dialogo.locator("button.rol-opcion", { hasText: "Accessibility practitioners" }).click();
-  await dialogo.getByRole("heading", { name: /^Skills core/ }).waitFor();
-  await dialogo.getByRole("heading", { name: /^Skills related/ }).waitFor();
-  await dialogo.locator(".rol-grupo").nth(0).locator(".skill-tarjeta").first().click();
-  await dialogo.getByRole("button", { name: "Añadir 1 skill" }).click();
-  await esperar(async () => (await filasSkill().count()) === 2);
-  await page.getByText("Rol de base:").waitFor();
-  await page.getByText("rol personalizado").waitFor();
-  if (await page.locator(".skill-eval", { hasText: /core|related/i }).count()) throw new Error("la evaluación no distingue core y related");
-  paso("[HU-11-3] core y related solo se ven al elegir desde el rol; el rol queda de base y pasa a ser personalizado");
+  // Las skills de la evaluación son las de sus ítems: no se eligen aparte; el filtro de la lista ofrece solo skills con ítems
+  if (await page.getByText("Skills de la evaluación").count()) throw new Error("ya no se eligen skills para la evaluación");
+  await boton("Añadir una skill").first().click();
+  await page.getByLabel("Buscar skill").fill(sinItems.code);
+  if (await page.locator("button.skill-opcion", { has: page.locator(".codigo", { hasText: new RegExp(`^${sinItems.code}$`) }) }).count()) throw new Error("el filtro no debe ofrecer skills sin ítems");
+  await page.getByLabel("Buscar skill").fill("PROG");
+  const opcionProg = page.locator("button.skill-opcion", { has: page.locator(".codigo", { hasText: /^PROG$/ }) }).first();
+  if (!/\d+ ítems?/.test(await opcionProg.innerText())) throw new Error("cada skill debe indicar cuántos ítems tiene");
+  await opcionProg.click();
+  paso("[HU-11-6, HU-11-7] el filtro de skills solo ofrece las que tienen ítems y muestra cuántos");
 
-  // Guardar el rol personalizado como rol propio (HU-38) y la evaluación
-  await botonExacto("Guardar como rol propio").click();
-  await page.getByLabel("Nombre del rol propio").fill(nombreRolPropio);
-  await botonExacto("Guardar rol").click();
-  await page.getByText(`Rol propio «${nombreRolPropio}» guardado.`).waitFor();
-  paso("[HU-38] el rol personalizado se puede guardar como rol propio, sin guardarse solo");
-  await botonExacto("Guardar").click();
-  await page.getByText("Guardado.").waitFor();
-  const guardada = (await llamar("GET", `${BUILDER}/evaluations?status=draft`)).find((e) => e.name === nombreEvaluacion);
-  const detalle = await llamar("GET", `${BUILDER}/evaluations/${guardada.id}`);
-  const rangoProg = detalle.skills.find((s) => s.code === "PROG");
-  if (rangoProg.min_level !== nuevoMin || detalle.skills.length !== 2 || !detalle.role_customized) throw new Error("lo guardado no coincide: " + JSON.stringify(detalle.skills));
-  paso("[HU-11] guardar crea el borrador con las skills y los niveles de cada una");
+  // HU-11-8, HU-11-9, HU-11-11: ítems agregados salen de los disponibles; agregar todos; asa de puntos
+  await page.getByLabel("Buscar ítems").fill(enun(1)); // la lista solo muestra una página: se busca el ítem
+  await filaDisponible(enun(1)).first().waitFor();
+  await filaDisponible(enun(1)).first().getByRole("button", { name: "Agregar" }).click();
+  await filaEnEvaluacion(enun(1)).waitFor();
+  await esperar(async () => (await llamar("GET", `${BUILDER}/evaluations`)).find((e) => e.name === nombreEv)?.skills_count === 1);
+  paso("las skills de la evaluación salen de sus ítems: agregar un ítem de PROG deja la evaluación con 1 skill");
+  await esperar(async () => (await filaDisponible(enun(1)).count()) === 0).catch(() => { throw new Error("un ítem agregado debe desaparecer de los disponibles"); });
+  paso("[HU-11-8] al agregar un ítem desaparece de la lista de disponibles y pasa a la evaluación");
+  await page.getByLabel("Buscar ítems").fill("");
+  await page.getByRole("button", { name: /^Agregar todos \(\d+\)/ }).and(page.locator(":not([disabled])")).waitFor();
+  await page.getByRole("button", { name: /^Agregar todos/ }).click();
+  await esperar(async () => (await page.locator(".fila-eval-contenedor").count()) >= 4);
+  const ev = (await llamar("GET", `${BUILDER}/evaluations`)).find((e) => e.name === nombreEv);
+  const detalle = await llamar("GET", `${BUILDER}/evaluations/${ev.id}`);
+  const versiones = detalle.items.map((i) => i.item_version_id);
+  if (new Set(versiones).size !== versiones.length) throw new Error("«agregar todos» no debe duplicar");
+  if (!(await page.locator(".fila-eval-contenedor .asa .icono").count())) throw new Error("el asa de arrastre debe ser un ícono de puntos");
+  if ((await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)) > 2) throw new Error("la página de armado no debe desplazarse: solo las listas");
+  await page.getByRole("button", { name: "Editar el nombre" }).click();
+  await page.getByLabel("Nombre de la evaluación").fill(`${nombreEv} v2`);
+  await page.getByLabel("Nombre de la evaluación").press("Enter");
+  await esperar(async () => (await llamar("GET", `${BUILDER}/evaluations`)).some((e) => e.name === `${nombreEv} v2`));
+  await page.getByRole("button", { name: "Editar el nombre" }).click();
+  await page.getByLabel("Nombre de la evaluación").fill(nombreEv);
+  await page.getByLabel("Nombre de la evaluación").press("Enter");
+  await esperar(async () => (await llamar("GET", `${BUILDER}/evaluations`)).some((e) => e.name === nombreEv));
+  paso("la página no se desplaza y el nombre se edita desde el lápiz del título");
+  paso("[HU-11-9, HU-11-11] «Agregar todos» suma lo que cumple los filtros sin duplicar y el asa es un ícono de puntos");
 
-  // Listado: continuar recupera lo guardado
-  await page.getByRole("button", { name: "← Mis evaluaciones" }).click();
-  const fila = page.locator("li.fila-evaluacion", { hasText: nombreEvaluacion });
-  await fila.waitFor();
-  if ((await fila.evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(" ").length)) !== 6) throw new Error("los atributos de la evaluación deben ir en columnas");
-  await page.locator(".cabecera-eval").waitFor();
-  // los títulos de las columnas quedan sobre sus datos y las acciones son iconos (sin texto)
-  for (const i of [0, 1, 2, 3]) {
-    const xTitulo = (await page.locator(".cabecera-eval > span").nth(i + 1).boundingBox()).x, xDato = (await fila.locator(":scope > span").nth(i).boundingBox()).x;
-    if (Math.abs(xTitulo - xDato) > 2) throw new Error(`el título de la columna ${i + 1} está desplazado (${xTitulo} ≠ ${xDato})`);
-  }
-  if ((await fila.getByRole("button", { name: "Continuar" }).innerText()).trim() !== "") throw new Error("«Continuar» debe ser un icono, sin texto");
-  await fila.getByRole("button", { name: "Continuar" }).click();
-  await esperar(async () => (await filasSkill().count()) === 2);
-  if ((await rangoEnPantalla("PROG"))[0] !== nuevoMin) throw new Error("el nivel guardado no se recuperó");
-  await page.getByText("Rol de base:").waitFor();
-  paso("[constructor] continuar un borrador recupera sus skills, sus niveles y su rol de base");
+  // HU-11-10: editar un ítem que ya está en la evaluación → la evaluación pasa a la versión nueva
+  await filaEnEvaluacion(enun(2)).first().click();
+  await boton("Editar").click();
+  await page.getByLabel("Enunciado").fill(`${enun(2)} editado`);
+  await boton("Guardar como versión nueva").click();
+  await page.getByText("Se guardó la versión 2.").waitFor();
+  await page.getByRole("dialog", { name: "Ficha del ítem" }).getByRole("button", { name: "Cerrar" }).click();
+  const tras = await llamar("GET", `${BUILDER}/evaluations/${ev.id}`);
+  const editado = tras.items.find((i) => i.statement.includes("editado"));
+  if (!editado || editado.version !== 2) throw new Error("la evaluación debe quedar con la versión 2 del ítem editado");
+  paso("[HU-11-10] editar un ítem agregado deja la evaluación con la versión nueva");
 
-  // Duplicar y descartar
-  await page.getByRole("button", { name: "← Mis evaluaciones" }).click();
-  await fila.getByRole("button", { name: "Duplicar" }).click();
-  await esperar(async () => (await page.getByLabel("Nombre de la evaluación").inputValue()) === `${nombreEvaluacion} (copia)`);
-  await page.getByRole("button", { name: "← Mis evaluaciones" }).click();
-  const copia = page.locator("li.fila-evaluacion", { hasText: `${nombreEvaluacion} (copia)` });
-  await copia.waitFor();
-  await copia.getByRole("button", { name: "Descartar" }).click();
-  await confirmar(page);
-  await esperar(async () => (await copia.count()) === 0);
-  await botonExacto("Descartadas").click();
-  await page.locator("li.fila-evaluacion", { hasText: `${nombreEvaluacion} (copia)` }).waitFor();
-  await botonExacto("Borradores").click();
-  paso("[HU-12-3] duplicar abre una copia en borrador; descartar la saca de los borradores y la deja en «Descartadas»");
+  // HU-11-13, HU-11-12, HU-11-14: resumen sin acciones, con barras y las correctas en A–D
+  await boton("Ver el resumen").click();
+  await page.getByText("Respuesta correcta (alternativa única)").waitFor();
+  if (await page.locator("figure.grafico polyline").count()) throw new Error("el gráfico por nivel debe ser de barras, no de líneas");
+  if (!(await page.locator("figure.grafico rect").count())) throw new Error("falta el gráfico de barras");
+  for (const accion of ["Guardar como plantilla…", "Duplicar", "Descartar", "Publicar"]) if (await boton(accion).count()) throw new Error(`el resumen no debe tener «${accion}»`);
+  await boton("Volver al armado").click();
+  paso("[HU-11-12, HU-11-13, HU-11-14] el Resumen muestra barras y las correctas en A–D, y no tiene botones de acción");
 
-  // Partir de una plantilla y de un rol propio
-  await llamar("POST", `${BUILDER}/evaluations/${guardada.id}/template`, { name: `Plantilla E2E ${sufijo}`, visibility: "private" });
-  await botonExacto("+ Nueva evaluación").click();
-  await botonExacto("Partir de una plantilla…").click();
-  await page.getByRole("dialog", { name: "Partir de una plantilla" }).locator("button.rol-opcion", { hasText: `Plantilla E2E ${sufijo}` }).click();
-  await esperar(async () => (await page.getByLabel("Nombre de la evaluación").inputValue()) === `Plantilla E2E ${sufijo}`);
-  await esperar(async () => (await filasSkill().count()) === 2);
-  paso("[HU-12] «Partir de una plantilla» crea un borrador con las skills y los niveles de la plantilla");
-  await page.getByRole("button", { name: "← Mis evaluaciones" }).click();
-  await botonExacto("+ Nueva evaluación").click();
-  await page.getByRole("button", { name: "Añadir desde un rol propio" }).click();
-  await page.getByRole("dialog", { name: "Añadir skills de un rol propio" }).locator("button.rol-opcion", { hasText: nombreRolPropio }).click();
-  await esperar(async () => (await filasSkill().count()) === 2);
-  paso("[HU-38] las skills de un rol propio se añaden a la evaluación");
+  // HU-12-4, HU-12-5, HU-16, HU-32, HU-33: ejecución con invitados; la evaluación se bloquea
+  await page.getByRole("tab", { name: "Evaluaciones" }).waitFor({ state: "detached" }).catch(() => {});
+  await boton("Mis evaluaciones").click();
+  // Duplicar no abre la copia: la agrega a la lista y la resalta un instante
+  await page.locator(".fila-evaluacion", { hasText: nombreEv }).first().getByRole("button", { name: "Duplicar" }).click();
+  await page.locator(".fila-evaluacion.recien-creada", { hasText: `${nombreEv} (copia)` }).waitFor();
+  if (await page.getByRole("button", { name: "Ver el resumen" }).count()) throw new Error("duplicar no debe abrir la copia");
+  paso("duplicar deja la copia en la lista, resaltada, sin abrirla");
+  await page.locator(".fila-evaluacion", { hasText: nombreEv, hasNotText: "(copia)" }).first().getByRole("button", { name: "Crear una ejecución" }).click();
+  await page.getByRole("heading", { name: "Nueva ejecución" }).waitFor();
+  for (const c of ["ana@e2e.cl", "luis@e2e.cl"]) { await page.getByLabel("Correo del invitado").fill(c); await page.getByLabel("Correo del invitado").press("Enter"); }
+  await page.getByText("2 invitados").waitFor();
+  await page.getByLabel("Archivo con correos").setInputFiles(new URL("./correos.xlsx", import.meta.url).pathname);
+  await page.getByText("4 invitados").waitFor(); // el .xlsx trae luis (ya estaba), marta y pedro
+  await page.getByText("1 ya estaba").waitFor();
+  await page.getByRole("button", { name: "Quitar a pedro@e2e.cl" }).click();
+  await page.getByText("3 invitados").waitFor();
+  paso("[invitados] se agregan de a uno, se importan desde un .xlsx sin repetir y se pueden quitar de la lista");
+  await boton("Crear ejecución").click();
+  await page.getByText("Cada invitado tiene su token único", { exact: false }).waitFor();
+  if (await page.locator(".correos-enviados li").count() !== 3) throw new Error("cada invitado debe tener su invitación (simulada)");
+  const links = await page.locator(".enlace-token").allInnerTexts();
+  if (links.length !== 3 || !links.every((l) => /\?token=/.test(l))) throw new Error("cada invitado debe tener su link con token: " + JSON.stringify(links));
+  paso("[HU-16, HU-32] crear una ejecución con invitados genera el token de cada uno y simula su invitación por correo");
+  await page.getByLabel("Correo del invitado").fill("rosa@e2e.cl");
+  await page.getByLabel("Correo del invitado").press("Enter");
+  await esperar(async () => (await page.locator(".enlace-token").count()) === 4);
+  paso("[invitados] un invitado nuevo recibe su token en el acto: su link aparece de inmediato");
+  await boton("Datos de la ejecución").click();
+  await page.getByText("faltan por revisar").waitFor();
+  await page.getByText("Todavía nadie entrega esta ejecución.").waitFor();
+  await boton("Ejecución").click();
+  paso("[HU-32] el botón «Datos de la ejecución» muestra entregadas, por revisar y el detalle por pregunta");
+  const bloqueada = await llamar("GET", `${BUILDER}/evaluations/${ev.id}`);
+  if (!bloqueada.locked || bloqueada.executions.total !== 1) throw new Error("la evaluación debe quedar bloqueada con 1 ejecución");
+  await boton("Ejecuciones").click();
+  await page.getByText("Programada", { exact: true }).waitFor();
+  await page.getByRole("tab", { name: "Evaluaciones" }).click();
+  await page.getByText("1", { exact: true }).first().waitFor();
+  const desbordes = await page.locator(".fila-evaluacion:not(.cabecera-eval) .acciones").evaluateAll((l) => l.filter((e) => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().left < e.previousElementSibling.getBoundingClientRect().right).length);
+  if (desbordes) throw new Error("los botones de la fila no deben pisar la fecha ni las demás columnas");
+  await page.locator("button[aria-label=\"Ver sus ejecuciones\"]:not([disabled])").first().click();
+  await page.getByRole("tab", { name: "Ejecuciones", selected: true }).waitFor();
+  await page.getByText(/Ejecuciones de/).waitFor();
+  await esperar(async () => (await page.locator(".fila-ejecucion:not(.cabecera-eval)").count()) === 1);
+  paso("[HU-33] desde «Mis evaluaciones» un botón lleva a las ejecuciones de esa evaluación");
+  await page.getByRole("tab", { name: "Evaluaciones" }).click();
+  await page.getByRole("button", { name: "Ver", exact: true }).first().click();
+  await page.getByText(/ya no se puede modificar/).waitFor();
+  paso("[HU-12-5, HU-33] con una ejecución la evaluación se bloquea y se abre en solo lectura");
+  await boton("Mis evaluaciones").click();
 
-  // ---------- Entrega 4b: paso 2, ítems ----------
-  const publicar = async (texto, skillId, nivel, disponible = true) => {
-    const r = await llamar("POST", `${CONTENT}/items/publish`, { available_to_experts: disponible, groups: [{
-      skill_id: skillId, level: nivel, item_type: "single_choice", estimated_minutes: 10, context: null,
-      items: [{ statement: texto, evaluation_goal: "Objetivo E2E", options: [
-        { text: "A", is_correct: false }, { text: "B", is_correct: true }, { text: "C", is_correct: false }] }] }] });
-    return { id: r.items[0].id, version: r.items[0].version_id };
-  };
-  const otraSkill = sfia("ACIN");
-  const itemEnRango = await publicar(`4b en rango ${sufijo}`, prog.id, 3);
-  const itemFuera = await publicar(`4b fuera ${sufijo}`, prog.id, 6);
-  const itemNuevo = await publicar(`4b skill nueva ${sufijo}`, otraSkill.id, 3);
-  const itemExcluido = await publicar(`4b excluido ${sufijo}`, prog.id, 2);   // nivel fuera de las reglas (PROG 3 a 6)
-  const evPaso2 = await llamar("POST", `${BUILDER}/evaluations`, { name: `Paso 2 E2E ${sufijo}`, skills: [
-    { skill_id: prog.id, min_level: 3, max_level: 6 }, { skill_id: otraSkill.id, min_level: 3, max_level: 3 }] });
-  await page.getByRole("button", { name: "← Mis evaluaciones" }).click();
-  await page.locator("li.fila-evaluacion", { hasText: `Paso 2 E2E ${sufijo}` }).getByRole("button", { name: "Continuar" }).click();
-  await page.getByRole("button", { name: /Ítems/ }).click();
-  const banco = () => page.locator(".fila-banco-contenedor");
-  const enEvaluacion = () => page.locator(".fila-eval-contenedor");
-  await page.getByLabel("Buscar ítems").fill(sufijo);
-  await esperar(async () => (await banco().count()) === 3);
-  if (await banco().filter({ hasText: `4b excluido ${sufijo}` }).count()) throw new Error("el banco no debe ofrecer ítems fuera de las reglas");
-  paso("[HU-11] el banco solo ofrece los ítems que cumplen las reglas (skills y niveles de cada una)");
-
-  // Ordenar por nivel (mayor a menor): el de nivel 6 va primero
-  await page.getByLabel("Ordenar por").selectOption("level_desc");
-  await esperar(async () => /4b fuera/.test(await banco().first().innerText()));
-  paso("[HU-11] el banco se puede ordenar (aquí por nivel, de mayor a menor)");
-
-  for (const texto of ["en rango", "fuera", "skill nueva"]) {
-    await banco().filter({ hasText: `4b ${texto} ${sufijo}` }).getByRole("button", { name: "Agregar" }).click();
-    await esperar(async () => (await banco().filter({ hasText: `4b ${texto} ${sufijo}` }).getByRole("button", { name: "Quitar de la evaluación" }).count()) === 1);   // el «+» pasa a «−»
-  }
-  await esperar(async () => (await enEvaluacion().count()) === 3);
-  const rangoNuevo = (await llamar("GET", `${BUILDER}/evaluations/${evPaso2.id}`)).skills.find((s) => s.code === "PROG");
-  if (rangoNuevo.min_level !== 3 || rangoNuevo.max_level !== 6) throw new Error("agregar ítems no debe cambiar las reglas: " + JSON.stringify(rangoNuevo));
-  paso("[HU-11] agregar un ítem lo suma a la evaluación sin pedir confirmaciones ni cambiar las reglas");
-  await page.getByText("30 min").waitFor();
-
-  // Orden con dnd-kit (con el teclado): el tercer ítem sube al primer lugar
-  const ordenApi = async () => (await llamar("GET", `${BUILDER}/evaluations/${evPaso2.id}`)).items.map((i) => i.item_id);
-  await page.getByRole("button", { name: "Mover el ítem 3" }).focus();
-  for (const tecla of ["Space", "ArrowUp", "ArrowUp", "Space"]) { await page.keyboard.press(tecla); await page.waitForTimeout(250); }  // dnd-kit procesa cada tecla de forma asíncrona
-  await esperar(async () => (await ordenApi())[0] === itemNuevo.id);
-  await enEvaluacion().first().getByText(`4b skill nueva ${sufijo}`).waitFor();
-  paso("[HU-11] los ítems se ordenan arrastrándolos (dnd-kit, también con el teclado) y el orden queda guardado");
-
-  // La ficha muestra la versión fijada, aunque el ítem tenga una versión más nueva
-  await llamar("PUT", `${CONTENT}/items/${itemEnRango.id}`, { item: { statement: `4b en rango ${sufijo} EDITADO`, evaluation_goal: "Objetivo E2E",
-    options: [{ text: "A", is_correct: false }, { text: "B", is_correct: true }, { text: "C", is_correct: false }] }, estimated_minutes: 10, available_to_experts: true });
-  await enEvaluacion().filter({ hasText: `4b en rango ${sufijo}` }).locator(".enunciado").click();
-  const ficha = page.getByRole("dialog", { name: "Ficha del ítem" });
-  await ficha.getByRole("button", { name: "Cerrar" }).waitFor();
-  for (const accion of ["Editar", "Regenerar con otro contexto", "Historial"]) await ficha.getByRole("button", { name: accion, exact: true }).waitFor();   // las mismas acciones que en el banco   // la X roja de cerrar, en la esquina de todos los diálogos
-  await ficha.getByText("hay una versión más nueva (2)").waitFor();
-  if (await ficha.getByText("EDITADO").count()) throw new Error("la ficha debe mostrar la versión fijada (1), no la nueva");
-  await page.keyboard.press("Escape");
-  paso("[HU-27-5] pulsar un ítem abre la ficha de la versión fijada en la evaluación y avisa si hay una más nueva");
-
-  await enEvaluacion().filter({ hasText: `4b fuera ${sufijo}` }).getByRole("button", { name: "Quitar" }).click();
-  await esperar(async () => (await enEvaluacion().count()) === 2);
-  await page.getByText("20 min").waitFor();
-  paso("[HU-11] quitar un ítem lo saca de la evaluación y actualiza los minutos recomendados");
-  // El ítem agregado se ve más oscuro en el banco y su «−» lo quita de la evaluación (el ítem sigue en el banco)
-  await banco().filter({ hasText: `4b fuera ${sufijo}` }).getByRole("button", { name: "Agregar" }).click();
-  await esperar(async () => (await enEvaluacion().count()) === 3);
-  // «en rango» se editó antes: su versión vigente no es la agregada, así que solo los otros dos se ven oscuros
-  if ((await page.locator(".fila-item.agregada").count()) !== 2) throw new Error("los ítems agregados deben verse más oscuros en el banco");
-  await banco().filter({ hasText: `4b fuera ${sufijo}` }).getByRole("button", { name: "Quitar de la evaluación" }).click();
-  await esperar(async () => (await enEvaluacion().count()) === 2);
-  await banco().filter({ hasText: `4b fuera ${sufijo}` }).getByRole("button", { name: "Agregar" }).waitFor();
-  paso("[HU-11] el ítem agregado se ve más oscuro en el banco y el «−» de su fila lo quita de la evaluación"); 
-
-  // ---------- Entrega 4c ----------
-  const evaluacion = async (id) => llamar("GET", `${BUILDER}/evaluations/${id}`);
-  const pestana = (nombre) => page.getByRole("tab", { name: nombre });
-  const nombrePublica = `Pública E2E ${sufijo}`;
-
-  // Paso 3: resumen, requisitos y aviso de duración
-  await botonExacto("Siguiente: publicación →").click();
-  await page.getByText("✓ Tiene al menos un ítem").waitFor();
-  await page.getByText("✓ Todos los ítems están activos y disponibles").waitFor();
-  const resumenProg = page.locator(".skill-resumen", { hasText: "PROG" });
-  await resumenProg.waitFor();
-  const nivelesProg = await resumenProg.locator(".nivel-celda.activa").allInnerTexts();
-  if (nivelesProg.join("") !== "3456") throw new Error(`los niveles de PROG en el resumen son ${nivelesProg.join(",")}`);
-  if ((await page.locator(".graficos .torta-anillo").count()) !== 2 || (await page.locator(".graficos .linea-niveles .linea-punto").count()) !== 7) throw new Error("el resumen debe tener dos tortas y un gráfico de líneas con los 7 niveles");
-  if (await page.locator(".skills-sin-items").count()) throw new Error("todas las skills tienen ítems: no debe haber bloque «sin ítems»");
-  await page.getByRole("button", { name: "Cambiar la duración" }).click();   // la duración se cambia desde el resumen
-  await page.getByLabel("Duración total (min)").fill("5");
-  await page.getByText("La duración es menor que la suma de los ítems").waitFor();
-  await page.getByRole("dialog", { name: "Duración total" }).getByRole("button", { name: "Guardar" }).click();
-  await page.getByRole("dialog", { name: "Duración total" }).waitFor({ state: "detached" });
-  await page.getByText("5", { exact: true }).first().waitFor();
-  paso("[HU-11-4] el paso 3 resume skills con sus niveles y avisa (sin bloquear) si la duración baja de la suma de los ítems");
-
-  // Guardar como plantilla pública: los ítems ya son públicos, no hace falta confirmar nada
-  await botonExacto("Guardar como plantilla…").click();
-  const dlgPlantilla = page.getByRole("dialog", { name: "Guardar como plantilla" });
-  await dlgPlantilla.getByLabel("Nombre").fill(nombrePublica);
-  await dlgPlantilla.getByLabel(/Pública/).check();
-  if (await dlgPlantilla.getByText("Se harán públicos").count()) throw new Error("con ítems ya públicos no se debe pedir confirmación");
-  await dlgPlantilla.getByRole("button", { name: "Guardar plantilla" }).click();
-  await page.getByText(`Plantilla «${nombrePublica}» guardada (pública).`).waitFor();
-  paso("[HU-12-2] guardar como plantilla pública, con ítems ya públicos, no pide confirmación");
-
-  // Publicar: queda publicada, con la duración fijada, y ya no se edita
-  await botonExacto("Publicar").click();
-  await page.getByText("Esta evaluación ya no se puede modificar").waitFor();
-  const publicada = await evaluacion(evPaso2.id);
-  if (publicada.status !== "published" || publicada.duration_minutes !== 5 || publicada.share_token !== null) throw new Error("estado inesperado: " + JSON.stringify(publicada).slice(0, 200));
-  if (await page.getByRole("button", { name: "Publicar", exact: true }).count()) throw new Error("una publicada no se vuelve a publicar");
-  paso("[HU-12] publicar deja la evaluación publicada (con la duración fijada) en solo lectura, con su recuadro de Ejecuciones");
-
-  // Publicadas: «Ver» abre la versión de solo lectura, con la rúbrica de cada ítem, y se puede duplicar
-  await page.getByRole("button", { name: "← Mis evaluaciones" }).click();
-  await botonExacto("Publicadas").click();
-  await page.locator("li.fila-evaluacion", { hasText: `Paso 2 E2E ${sufijo}` }).getByRole("button", { name: "Ver" }).click();
-  await page.getByText("Esta evaluación ya no se puede modificar").waitFor();
-  await page.locator(".fila-item").first().click();
-  await page.getByRole("dialog", { name: "Ficha del ítem" }).waitFor();
-  await page.keyboard.press("Escape");
-  await botonExacto("Duplicar").click();
-  await esperar(async () => (await page.getByLabel("Nombre de la evaluación").inputValue()) === `Paso 2 E2E ${sufijo} (copia)`);
-  paso("[HU-12-3] una publicada se ve en solo lectura y se duplica en un borrador nuevo para cambiarla");
-
-  // Guardar como plantilla pública con un ítem propio privado: pide confirmar hacerlo público
-  const itemPrivado = await publicar(`4c privado ${sufijo}`, prog.id, 3, false);
-  const evPrivada = await llamar("POST", `${BUILDER}/evaluations`, { name: `Con ítem privado ${sufijo}`, skills: [{ skill_id: prog.id, min_level: 1, max_level: 7 }] });
-  await llamar("PUT", `${BUILDER}/evaluations/${evPrivada.id}`, { item_version_ids: [itemPrivado.version] });
-  await page.getByRole("button", { name: "← Mis evaluaciones" }).click();
-  await page.locator("li.fila-evaluacion", { hasText: `Con ítem privado ${sufijo}` }).getByRole("button", { name: "Continuar" }).click();
-  await page.getByRole("button", { name: /Publicación/ }).click();
-  await botonExacto("Guardar como plantilla…").click();
-  const dlg2 = page.getByRole("dialog", { name: "Guardar como plantilla" });
-  await dlg2.getByLabel(/Pública/).check();
-  await dlg2.getByText("Se harán públicos").waitFor();
-  const guardarPlantilla = dlg2.getByRole("button", { name: "Guardar plantilla" });
-  if (!(await guardarPlantilla.isDisabled())) throw new Error("sin confirmar no se puede guardar una plantilla pública con ítems privados");
-  await dlg2.getByLabel("Entiendo y quiero hacerlos públicos").check();
-  await guardarPlantilla.click();
-  await page.getByText(/guardada \(pública\)/).waitFor();
-  if (!(await llamar("GET", `${CONTENT}/items/${itemPrivado.id}`)).available_to_experts) throw new Error("el ítem debía quedar público");
-  paso("[HU-12-2] una plantilla pública con ítems propios privados pide confirmar y, al aceptar, los hace públicos");
-
-  // Pestaña Plantillas: usar, editar visibilidad, y «no disponible» al desactivar un ítem
-  await page.getByRole("button", { name: "← Mis evaluaciones" }).click();
-  await pestana("Plantillas").click();
-  const filaPublica = page.locator("table.tabla-eval tbody tr", { hasText: nombrePublica });
-  await filaPublica.getByText("disponible", { exact: true }).waitFor();
-  await filaPublica.getByRole("button", { name: "Usar" }).click();
-  await esperar(async () => (await page.getByLabel("Nombre de la evaluación").inputValue()) === nombrePublica);
-  paso("[HU-12] «Usar» una plantilla crea un borrador y lo abre");
-  await page.getByRole("button", { name: "← Mis evaluaciones" }).click();
-  await pestana("Plantillas").click();
-  await filaPublica.getByRole("button", { name: "Editar" }).click();
-  const dlgEditar = page.getByRole("dialog", { name: "Editar plantilla" });
-  await dlgEditar.getByLabel(/Privada/).check();
-  await dlgEditar.getByRole("button", { name: "Guardar cambios" }).click();
-  await filaPublica.getByText("privada", { exact: true }).waitFor();
-  await filaPublica.getByRole("button", { name: "Editar" }).click();
-  await page.getByRole("dialog", { name: "Editar plantilla" }).getByLabel(/Pública/).check();
-  await page.getByRole("dialog", { name: "Editar plantilla" }).getByRole("button", { name: "Guardar cambios" }).click();
-  await filaPublica.getByText("pública", { exact: true }).waitFor();
-  paso("[HU-12-2] una plantilla propia cambia de visibilidad desde la pestaña Plantillas");
-
-  // Aviso al desactivar un ítem usado en una evaluación publicada y en una plantilla pública
+  // HU-09-3: eliminar un ítem privado; si está en una evaluación, el modal permite quitarlo ahí mismo
+  const aEliminar = await publicar(enun("a eliminar"), false);  // uno privado que no esté en la evaluación bloqueada
+  const ev2 = await llamar("POST", `${BUILDER}/evaluations`, { name: `Con privado ${sufijo}`, skills: [{ skill_id: prog.id, min_level: 1, max_level: 7 }] });
+  await llamar("PUT", `${BUILDER}/evaluations/${ev2.id}`, { item_version_ids: [aEliminar.version_id] });
+  await boton("Constructor").click();
+  await page.getByRole("tab", { name: "Evaluaciones" }).click();
+  await page.getByRole("tab", { name: "Ejecuciones" }).click().catch(() => {});
   await page.getByRole("button", { name: "Banco de ítems" }).click();
-  await page.locator("section.lista .fila-item", { hasText: `4b skill nueva ${sufijo}` }).first().click();
-  let mensaje = "";
-  await botonExacto("Desactivar ítem").click();
-  mensaje = await confirmar(page, false);
-  if (!/1 evaluación publicada/.test(mensaje) || !/plantilla pública/.test(mensaje)) throw new Error("el aviso debe decir dónde se usa el ítem: " + mensaje);
-  if ((await llamar("GET", `${CONTENT}/items/${itemNuevo.id}`)).status !== "active") throw new Error("cancelar no debe desactivar el ítem");
-  await botonExacto("Desactivar ítem").click();
-  await confirmar(page);
-  await esperar(async () => (await llamar("GET", `${CONTENT}/items/${itemNuevo.id}`)).status === "inactive");
-  paso("[HU-09] desactivar un ítem usado avisa en cuántas evaluaciones publicadas y plantillas públicas está; cancelar no lo desactiva");
-  await page.getByRole("button", { name: "Constructor" }).click();
-  await pestana("Plantillas").click();
-  await filaPublica.getByText("no disponible").waitFor();
-  await filaPublica.getByText("inactivo").waitFor();
-  if (!(await filaPublica.getByRole("button", { name: "Usar" }).isDisabled())) throw new Error("una plantilla no disponible no se puede usar");
-  await llamar("PATCH", `${CONTENT}/items/${itemNuevo.id}/status`, { status: "active" });
-  await pestana("Mis roles").click();   // cambiar de pestaña recarga la lista de plantillas
-  await pestana("Plantillas").click();
-  await filaPublica.getByText("disponible", { exact: true }).waitFor();
-  paso("[HU-12] la plantilla pública queda «no disponible» (con el motivo) mientras un ítem esté inactivo y vuelve al reactivarlo");
+  await page.locator("section.lista .fila-item", { hasText: enun("a eliminar") }).first().click();
+  await boton("Eliminar").click();
+  const modal = page.getByRole("dialog", { name: "Eliminar ítem" });
+  await modal.getByText(`Con privado ${sufijo}`).waitFor();
+  if (!(await modal.getByRole("button", { name: "Eliminar ítem" }).isDisabled())) throw new Error("no se puede eliminar mientras esté en una evaluación");
+  await modal.getByRole("button", { name: "Quitar de aquí" }).click();
+  await esperar(async () => !(await modal.getByRole("button", { name: "Eliminar ítem" }).isDisabled()));
+  await modal.getByRole("button", { name: "Eliminar ítem" }).click();
+  await esperar(async () => (await fetch(`${CONTENT}/items/${aEliminar.id}`, { headers: { Authorization: `Bearer ${sesion.access}` } })).status === 404);
+  paso("[HU-09-3] el modal lista las evaluaciones, deja quitar el ítem ahí mismo y después lo elimina");
 
-  // Plantilla: borrar
-  const filaPrivada = page.locator("table.tabla-eval tbody tr", { hasText: `Con ítem privado ${sufijo}` });
-  await filaPrivada.waitFor();
-  await filaPrivada.getByRole("button", { name: "Borrar" }).click();
-  await confirmar(page);
-  await esperar(async () => (await filaPrivada.count()) === 0);
-  paso("[HU-12] una plantilla propia se borra");
+  // HU-09-2: un ítem público no ofrece desactivar ni eliminar
+  await page.locator("section.lista .fila-item", { hasText: enun(3) }).first().click();
+  await boton("Editar").waitFor();
+  for (const accion of ["Desactivar", "Eliminar"]) if (await boton(accion).count()) throw new Error(`un ítem público no ofrece «${accion}»`);
+  paso("[HU-09-2] un ítem público no ofrece desactivar ni eliminar");
 
-  // Mis roles
-  await pestana("Mis roles").click();
-  await botonExacto("+ Nuevo rol").click();
-  await page.getByLabel("Nombre").fill(`Rol E2E 4c ${sufijo}`);
-  await botonExacto("Añadir una skill").click();
+  // HU-38-2: mis roles se edita en un modal, con íconos
+  await boton("Constructor").click();
+  await page.getByRole("tab", { name: "Mis roles" }).click();
+  await boton("+ Nuevo rol").click();
+  const dialogoRol = page.getByRole("dialog", { name: "Nuevo rol" });
+  await dialogoRol.getByLabel("Nombre").fill(nombreRol);
+  await dialogoRol.getByRole("button", { name: "Añadir una skill" }).first().click();
   await page.getByLabel("Buscar skill").fill("PROG");
   await page.locator("button.skill-opcion", { has: page.locator(".codigo", { hasText: /^PROG$/ }) }).first().click();
-  await botonExacto("Guardar rol").click();
-  const filaRol = page.locator(".fila-banco", { hasText: `Rol E2E 4c ${sufijo}` });
-  await filaRol.getByText("1 skills").waitFor();
-  await filaRol.getByRole("button", { name: "Editar" }).click();
-  await page.getByLabel("Nombre").fill(`Rol E2E 4c ${sufijo} editado`);
-  await botonExacto("Guardar rol").click();
-  const filaEditada = page.locator(".fila-banco", { hasText: `Rol E2E 4c ${sufijo} editado` });
-  await filaEditada.waitFor();
-  await filaEditada.getByRole("button", { name: "Borrar" }).click();
-  await confirmar(page);
-  await esperar(async () => (await filaEditada.count()) === 0);
-  paso("[HU-38] la pestaña Mis roles crea, edita y borra roles propios (solo skills, sin niveles)");
+  await dialogoRol.getByRole("button", { name: "Guardar rol" }).click();
+  await page.getByText(nombreRol).waitFor();
+  await page.getByRole("button", { name: `Editar ${nombreRol}` }).click();
+  await page.getByRole("dialog", { name: "Editar rol" }).waitFor();
+  paso("[HU-38-2] «Mis roles» se edita en un modal y cada rol tiene íconos de editar y borrar");
 
   if (errores.length) throw new Error("errores en la consola: " + errores.join(" | "));
   console.log(`\nOK: ${pasos.length} comprobaciones`);

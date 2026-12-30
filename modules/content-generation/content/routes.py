@@ -139,6 +139,13 @@ def set_status(item_id: UUID, body: StatusBody, user: AuthUser = Depends(docente
         return service.set_status(cur, user, item_id, body.status)
 
 
+@router.delete("/items/{item_id}")
+def delete_item(item_id: UUID, user: AuthUser = Depends(docente), conn=Depends(get_conn, scope="function")):
+    """HU-09-3: el autor elimina un ítem privado que no esté en ninguna evaluación ni plantilla."""
+    with conn.cursor() as cur:
+        return service.delete_item(cur, user, item_id)
+
+
 @router.put("/items/{item_id}/score")
 def score_item(item_id: UUID, body: ScoreBody, user: AuthUser = Depends(validador), conn=Depends(get_conn, scope="function")):
     """HU-05: el validador puntúa (1 a 5 estrellas enteras) la versión vigente del ítem."""

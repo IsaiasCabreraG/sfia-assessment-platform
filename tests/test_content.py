@@ -6,7 +6,7 @@ import pytest
 from content.types import ITEM_TYPES
 from shared.db import connect
 from tests.conftest import make_user
-from tests.helpers import borradores, generar, publicar
+from tests.helpers import borradores, forzar_item, generar, publicar
 from tests.samples import SAMPLES, llm_answer
 
 
@@ -129,7 +129,8 @@ def test_detalle_muestra_la_respuesta_correcta_de_los_demas_tipos(content_client
 def test_desactivar_oculta_el_item_al_validador(content_client, docente, validador, skill_ids, fake_llm):
     item_id = _crear(content_client, docente, skill_ids[0]["id"], "true_false", fake_llm)
     assert content_client.patch(f"/items/{item_id}/status", json={"status": "inactive"},
-                                headers=docente["headers"]).status_code == 200
+                                headers=docente["headers"]).status_code == 400  # HU-09-2: uno público no se desactiva
+    forzar_item(item_id, status="inactive")  # dato heredado: ya inactivo
     assert content_client.get(f"/items/{item_id}", headers=validador["headers"]).status_code == 404
     ids = [i["id"] for i in content_client.get("/items", headers=validador["headers"]).json()["items"]]
     assert item_id not in ids

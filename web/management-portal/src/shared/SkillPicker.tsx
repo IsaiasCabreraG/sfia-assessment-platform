@@ -13,8 +13,10 @@ import { Niveles } from "./Niveles";
 const normalizar = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 /** `texto` es lo que dice el botón (por defecto «Añadir una skill»); sirve también para cambiar la skill de un recuadro. */
-export function SkillPicker({ skills, alElegir, texto = "Añadir una skill", alLimpiar, textoLimpiar = "Todas las skills", portal = "docente" }:
-  { skills: Skill[]; alElegir: (skillId: string) => void; texto?: string; alLimpiar?: () => void; textoLimpiar?: string; portal?: Portal }) {
+export function SkillPicker({ skills, alElegir, texto = "Añadir una skill", alLimpiar, textoLimpiar = "Todas las skills", portal = "docente", disponibles }:
+  { skills: Skill[]; alElegir: (skillId: string) => void; texto?: string; alLimpiar?: () => void; textoLimpiar?: string; portal?: Portal;
+    /** skill → cuántos ítems disponibles tiene. Si se pasa, las skills sin ítems se ven oscurecidas y no se pueden elegir. */
+    disponibles?: Record<string, number> }) {
   const [abierto, setAbierto] = useState(false);
   const [busqueda, setBusqueda] = useState("");
   const [expandidas, setExpandidas] = useState<Set<string>>(new Set());
@@ -58,10 +60,12 @@ export function SkillPicker({ skills, alElegir, texto = "Añadir una skill", alL
                           <div key={sub.nombre} className="subcategoria">
                             <h4>{sub.nombre}</h4>
                             {sub.skills.map((s) => (
-                              <button key={s.id} type="button" className="skill-opcion" onClick={() => elegir(s.id)}
-                                      onMouseEnter={() => setFoco(s.id)} onFocus={() => setFoco(s.id)}>
+                              <button key={s.id} type="button" className={`skill-opcion ${disponibles && !disponibles[s.id] ? "sin-items" : ""}`}
+                                      disabled={disponibles !== undefined && !disponibles[s.id]}
+                                      title={disponibles !== undefined && !disponibles[s.id] ? "Esta skill no tiene ítems disponibles" : undefined}
+                                      onClick={() => elegir(s.id)} onMouseEnter={() => setFoco(s.id)} onFocus={() => setFoco(s.id)}>
                                 <span className="codigo">{s.code}</span>
-                                <span className="nombre">{s.name}</span>
+                                <span className="nombre">{s.name}{disponibles && <span className="suave"> · {disponibles[s.id] ?? 0} ítem{(disponibles[s.id] ?? 0) === 1 ? "" : "s"}</span>}</span>
                                 <Niveles min={s.min_level} max={s.max_level} color={g.color} titulos={titulos} />
                               </button>
                             ))}

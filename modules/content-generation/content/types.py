@@ -4,9 +4,9 @@ ITEM_TYPES: dict[str, dict] = {
     "single_choice": {"label": "Alternativa única", "open": False},
     "true_false": {"label": "Verdadero o falso", "open": False},
     "open_question": {"label": "Pregunta de desarrollo", "open": True},
-    "coding": {"label": "Coding challenge", "open": False},
-    "system_design": {"label": "System design", "open": True},
-    "debugging": {"label": "Debugging", "open": True},
+    "coding": {"label": "Desafío de programación", "open": False},
+    "system_design": {"label": "Diseño de sistemas", "open": True},
+    "debugging": {"label": "Depuración", "open": True},
 }
 
 # Los tipos abiertos son los únicos que llevan rúbrica.

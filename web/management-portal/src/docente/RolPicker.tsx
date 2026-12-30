@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import { colorDe } from "../shared/categorias";
 import { Niveles } from "../shared/Niveles";
 import type { RoleProfile, RoleProfileDetail, Skill } from "../shared/types";
+import { Icono } from "../shared/Estrellas";
 
 type SkillDeRol = RoleProfileDetail["skills"][number];
 
@@ -30,9 +31,11 @@ interface Props {
   yaEnFormulario: Set<string>;
   /** Recibe las skills marcadas y el rol del que salieron (el constructor lo guarda como rol de base). */
   alAgregar: (skills: SkillDeRol[], rol: RoleProfileDetail) => void;
+  /** skill → cuántos ítems disponibles tiene. Si se pasa, las skills sin ítems no se pueden marcar (HU-11-6). */
+  disponibles?: Record<string, number>;
 }
 
-export function RolPicker({ perfiles, skills, cargarPerfil, yaEnFormulario, alAgregar }: Props) {
+export function RolPicker({ perfiles, skills, cargarPerfil, yaEnFormulario, alAgregar, disponibles }: Props) {
   const [abierto, setAbierto] = useState(false);
   const [busqueda, setBusqueda] = useState("");
   const [expandidas, setExpandidas] = useState<Set<string>>(new Set());
@@ -84,16 +87,19 @@ export function RolPicker({ perfiles, skills, cargarPerfil, yaEnFormulario, alAg
       {lista.length === 0 && <p className="suave">Este rol no tiene skills {titulo.toLowerCase().replace("skills ", "")}.</p>}
       {lista.map((s) => {
         const ya = yaEnFormulario.has(s.id);
+        const sinItems = disponibles !== undefined && !disponibles[s.id];
         const marcada = ya || marcadas.has(s.id);
         const color = colorDe(skills.find((x) => x.id === s.id)?.category ?? null);
         // Cada skill es una tarjeta con borde; al elegirla se rellena con el color de su categoría.
         return (
-          <button key={s.id} type="button" role="checkbox" aria-checked={marcada} disabled={ya}
-                  className={`skill-tarjeta ${marcada ? "marcada" : ""} ${ya ? "ya-esta" : ""}`} style={{ ["--cat" as string]: color }}
+          <button key={s.id} type="button" role="checkbox" aria-checked={marcada} disabled={ya || sinItems}
+                  title={sinItems ? "Esta skill no tiene ítems disponibles" : undefined}
+                  className={`skill-tarjeta ${marcada ? "marcada" : ""} ${ya ? "ya-esta" : ""} ${sinItems ? "sin-items" : ""}`} style={{ ["--cat" as string]: color }}
                   onClick={() => { alternarSkill(s.id); setFoco(s.id); }} onMouseEnter={() => setFoco(s.id)} onFocus={() => setFoco(s.id)}>
             <span className="codigo">{s.code}</span>
             <span className="nombre">{s.name}</span>
-            {ya ? <span className="etiqueta">✓ ya está en el formulario</span> : <span />}
+            {ya ? <span className="etiqueta">✓ ya está en el formulario</span>
+              : disponibles ? <span className="etiqueta">{disponibles[s.id] ?? 0} ítem{(disponibles[s.id] ?? 0) === 1 ? "" : "s"}</span> : <span />}
             <Niveles min={s.min_level} max={s.max_level} color={color} titulos={titulos} />
           </button>
         );
@@ -117,7 +123,7 @@ export function RolPicker({ perfiles, skills, cargarPerfil, yaEnFormulario, alAg
         </div>
           ) : (
         <div className="menu-cabecera">
-          <button type="button" onClick={() => { setRol(null); setMarcadas(new Set()); setFoco(null); }}>← Roles</button>
+          <button type="button" onClick={() => { setRol(null); setMarcadas(new Set()); setFoco(null); }}><Icono nombre="volver" /> Roles</button>
           <strong>{rol.name}</strong>
           <span className="suave">{nombreFamilia(rol.family)}</span>
         </div>

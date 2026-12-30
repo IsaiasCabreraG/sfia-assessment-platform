@@ -65,7 +65,7 @@ try {
   await dialogo.getByRole("heading", { name: /^Skills core/ }).waitFor();
   if ((await dialogo.locator(".skill-tarjeta[aria-checked=true][disabled]").count()) !== 2) throw new Error("las 2 skills ya añadidas deben verse elegidas y bloqueadas");
   if ((await dialogo.getByText("ya está en el formulario").count()) !== 2) throw new Error("falta el aviso de las skills ya añadidas");
-  await dialogo.getByRole("button", { name: "← Roles" }).click();
+  await dialogo.getByRole("button", { name: "Roles", exact: true }).click();
   await dialogo.getByLabel("Buscar rol").fill("Agile change agents");
   await dialogo.locator("button.rol-opcion", { hasText: "Agile change agents" }).click();
   await dialogo.locator(".skill-tarjeta:not([disabled])").first().click();
@@ -99,10 +99,10 @@ try {
   await page.getByText("Tiempo (min)", { exact: true }).waitFor();
   paso("[paso 1] ocupa ≥70 % del ancho, skill y nivel en la misma fila, tipos con letra mayor y columna 'Tiempo (min)'");
   // HU-06-2: la ayuda aparece al pasar el cursor; un solo tooltip por columna (Cantidad y Min c/u) y uno por tipo, con su icono
-  if ((await page.locator(".recuadro .cab .ayuda").count()) !== 2) throw new Error("debe haber un tooltip por columna (Cantidad y Min c/u)");
-  if ((await page.locator(".recuadro .fila-tipo .ayuda").count()) !== 6) throw new Error("debe haber un tooltip por tipo de ejercicio");
+  if ((await page.locator(".recuadro .cab .ayuda-i").count()) !== 2) throw new Error("debe haber un tooltip por columna (Cantidad y Min c/u)");
+  if ((await page.locator(".recuadro .fila-tipo .ayuda-i").count()) !== 6) throw new Error("debe haber un tooltip por tipo de ejercicio");
   if ((await page.locator(".recuadro .fila-tipo .icono-tipo").count()) !== 6) throw new Error("cada tipo de ejercicio debe mostrar su icono");
-  const titulo = page.locator(".recuadro .cab .ayuda").first();
+  const titulo = page.locator(".recuadro .cab .ayuda-i").first();   // el «i» se abre con el cursor (también con foco o clic)
   await titulo.hover();
   const contenido = await titulo.evaluate((e) => getComputedStyle(e, "::after").content);
   if (!contenido.includes("Cuántos ítems")) throw new Error(`el tooltip de Cantidad no se muestra: ${contenido}`);
@@ -116,17 +116,17 @@ try {
   if ((await page.locator(".campo-nivel button.nivel-celda.elegida").count()) !== 1) throw new Error("debe verse con claridad el nivel elegido");
   paso("[nivel] solo se pueden elegir los niveles en que la skill está definida, se ve cuál está elegido y no se repite el rango en texto");
   const altoAntes = (await page.locator("fieldset").first().boundingBox()).height;
-  await page.getByLabel("System design", { exact: true }).check();
-  await page.getByLabel("Minutos System design").waitFor();
-  if ((await page.locator(".recuadro .cab .ayuda").count()) !== 2) throw new Error("al marcar más tipos se repitieron los títulos de columna");
+  await page.getByLabel("Diseño de sistemas", { exact: true }).check();
+  await page.getByLabel("Minutos Diseño de sistemas").waitFor();
+  if ((await page.locator(".recuadro .cab .ayuda-i").count()) !== 2) throw new Error("al marcar más tipos se repitieron los títulos de columna");
   const altoDespues = (await page.locator("fieldset").first().boundingBox()).height;
   if (Math.abs(altoAntes - altoDespues) > 0.5) throw new Error(`la altura cambió al marcar un tipo: ${altoAntes} → ${altoDespues}`);
   paso("[estilo] marcar un tipo de ítem no cambia la altura del recuadro");
-  await page.getByLabel("Minutos System design").fill("45");  // cada tipo tiene su propio tiempo por ítem
+  await page.getByLabel("Minutos Diseño de sistemas").fill("45");  // cada tipo tiene su propio tiempo por ítem
   await page.getByLabel(/Contexto para la skill/).fill("Fintech chilena");  // el contexto es por skill, en el paso 1
   // Sin ningún tipo marcado, «Siguiente» no se puede pulsar y la pantalla explica por qué
   await page.getByLabel("Alternativa única", { exact: true }).uncheck();
-  await page.getByLabel("System design", { exact: true }).uncheck();
+  await page.getByLabel("Diseño de sistemas", { exact: true }).uncheck();
   if (!(await page.getByRole("button", { name: "Siguiente" }).isDisabled())) throw new Error("«Siguiente» debe estar desactivado sin tipos");
   const motivoSinTipos = await page.locator(".barra-flotante .error").innerText();
   if (!/Hay una skill sin tipo de ítem/.test(motivoSinTipos)) throw new Error(`motivo: ${motivoSinTipos}`);
@@ -141,16 +141,16 @@ try {
   await page.getByRole("button", { name: "Expandir todo" }).click();
   paso("[paso 1] sin ningún tipo marcado, «Siguiente» queda desactivado con un mensaje genérico y la skill minimizada lo dice en rojo");
   await page.getByLabel("Alternativa única", { exact: true }).check();
-  await page.getByLabel("System design", { exact: true }).check();
+  await page.getByLabel("Diseño de sistemas", { exact: true }).check();
   await page.getByLabel("Cantidad Alternativa única").fill("2");
-  await page.getByLabel("Minutos System design").fill("45");
+  await page.getByLabel("Minutos Diseño de sistemas").fill("45");
   // Los tiempos se cambian con «−» y «+» (también se escriben), sin las flechitas del navegador
-  const contadorMin = page.locator(".contador", { has: page.getByLabel("Minutos System design") });
+  const contadorMin = page.locator(".contador", { has: page.getByLabel("Minutos Diseño de sistemas") });
   await contadorMin.getByRole("button", { name: "Más" }).click();
-  if ((await page.getByLabel("Minutos System design").inputValue()) !== "46") throw new Error("«+» debe sumar un minuto");
+  if ((await page.getByLabel("Minutos Diseño de sistemas").inputValue()) !== "46") throw new Error("«+» debe sumar un minuto");
   await contadorMin.getByRole("button", { name: "Menos" }).click();
-  if ((await page.getByLabel("Minutos System design").inputValue()) !== "45") throw new Error("«−» debe restar un minuto");
-  if ((await page.getByLabel("Minutos System design").evaluate((e) => getComputedStyle(e).appearance)) !== "textfield") throw new Error("el campo no debe mostrar las flechitas del navegador");
+  if ((await page.getByLabel("Minutos Diseño de sistemas").inputValue()) !== "45") throw new Error("«−» debe restar un minuto");
+  if ((await page.getByLabel("Minutos Diseño de sistemas").evaluate((e) => getComputedStyle(e).appearance)) !== "textfield") throw new Error("el campo no debe mostrar las flechitas del navegador");
   const cajaContador = await contadorMin.boundingBox(), cajaMas = await contadorMin.getByRole("button", { name: "Más" }).boundingBox();
   if (Math.abs(cajaContador.x + cajaContador.width - (cajaMas.x + cajaMas.width)) > 1.5) throw new Error("el campo debe terminar donde termina el «+»");
   paso("[paso 1] los tiempos tienen «−» y «+», se pueden escribir, no muestran flechitas y el campo termina en el «+»");
@@ -161,7 +161,7 @@ try {
   const cabecera = page.locator(".recuadro-cabecera").first();
   if ((await cabecera.locator(".tipo-resumen .icono-tipo").count()) !== 2) throw new Error("el recuadro minimizado debe mostrar un icono por tipo pedido");
   const textoCabecera = await cabecera.innerText();
-  if (!/2×/.test(textoCabecera) || !/45 min/.test(textoCabecera) || /Alternativa única|System design/.test(textoCabecera)) throw new Error(`resumen minimizado: ${textoCabecera}`);
+  if (!/2×/.test(textoCabecera) || !/45 min/.test(textoCabecera) || /Alternativa única|Diseño de sistemas/.test(textoCabecera)) throw new Error(`resumen minimizado: ${textoCabecera}`);
   paso("[paso 1] un recuadro minimizado muestra el icono, la cantidad y los minutos de cada tipo");
   await page.getByRole("button", { name: "Expandir todo" }).click();
   await page.getByRole("button", { name: "Siguiente" }).click();
@@ -271,7 +271,7 @@ try {
   await primera.locator(".icono-tipo [role=img]").waitFor();
   await primera.locator(".nivel-celda.activa").waitFor();
   const tipoIcono = await primera.locator(".icono-tipo [role=img]").getAttribute("title");
-  if (!["Alternativa única", "Verdadero o falso", "Pregunta de desarrollo", "Coding challenge", "System design", "Debugging"].includes(tipoIcono)) throw new Error(`título del icono: ${tipoIcono}`);
+  if (!["Alternativa única", "Verdadero o falso", "Pregunta de desarrollo", "Desafío de programación", "Diseño de sistemas", "Depuración"].includes(tipoIcono)) throw new Error(`título del icono: ${tipoIcono}`);
   paso("[HU-37] cada ítem del banco muestra su tipo con un icono y su nivel con color");
   // Lo público no lleva etiqueta y lo privado dice «Privado»; la versión no se muestra en la lista
   if (await page.locator("section.lista .fila-item", { hasText: "Enunciado corregido E2E" }).first().getByText("Privado", { exact: true }).count()) throw new Error("un ítem disponible para expertos no debe decir Privado");

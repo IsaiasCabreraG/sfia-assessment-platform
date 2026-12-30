@@ -3,7 +3,7 @@ import copy
 
 from shared.db import connect
 from tests.conftest import make_user
-from tests.helpers import generar
+from tests.helpers import forzar_item, generar
 from tests.samples import SAMPLES, llm_answer
 
 
@@ -56,10 +56,13 @@ def test_editar_un_item_ajeno_crea_una_copia_propia_y_no_toca_el_original(conten
 
 
 def test_al_guardar_se_vuelve_a_decidir_la_disponibilidad(content_client, docente, validador, skill_ids, fake_llm):
-    item_id = _item(content_client, docente, skill_ids[0]["id"], fake_llm, disponible=True)
-    assert content_client.get(f"/items/{item_id}", headers=validador["headers"]).status_code == 200
-    content_client.put(f"/items/{item_id}", json=_edicion(available_to_experts=False), headers=docente["headers"])
+    item_id = _item(content_client, docente, skill_ids[0]["id"], fake_llm, disponible=False)
     assert content_client.get(f"/items/{item_id}", headers=validador["headers"]).status_code == 404
+    content_client.put(f"/items/{item_id}", json=_edicion(available_to_experts=True), headers=docente["headers"])
+    assert content_client.get(f"/items/{item_id}", headers=validador["headers"]).status_code == 200  # privado → público
+    r = content_client.put(f"/items/{item_id}", json=_edicion(available_to_experts=False), headers=docente["headers"])
+    assert r.status_code == 400  # HU-09-2: uno público no vuelve a ser privado
+    assert content_client.get(f"/items/{item_id}", headers=validador["headers"]).status_code == 200
 
 
 def test_contenido_invalido_responde_400_y_no_crea_nada(content_client, docente, skill_ids, fake_llm):
@@ -108,7 +111,7 @@ def test_un_validador_no_puede_editar_y_un_ajeno_inactivo_no_se_copia(
     autor = make_user(["teacher_recruiter"])
     item_id = _item(content_client, autor, skill_ids[0]["id"], fake_llm)
     assert content_client.put(f"/items/{item_id}", json=_edicion(), headers=validador["headers"]).status_code == 403
-    content_client.patch(f"/items/{item_id}/status", json={"status": "inactive"}, headers=autor["headers"])
+    forzar_item(item_id, status="inactive")  # heredado: la API no desactiva ítems públicos (HU-09-2)
     assert content_client.put(f"/items/{item_id}", json=_edicion(), headers=docente["headers"]).status_code == 404
 
 

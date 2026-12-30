@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8">
-<title>Figura 3 — Modelo de datos (Sprints 1 y 2)</title>
+<title>Figura 3 — Modelo de datos (Sprints 1 a 3)</title>
 <style>
  html,body{margin:0;background:#fff;font-family:"Segoe UI",Arial,sans-serif}
  .ti{font-size:24px;font-weight:700;fill:#222}
@@ -13,14 +13,16 @@
  .lg{font-size:13px;fill:#333}
 </style></head>
 
-<body><svg xmlns="http://www.w3.org/2000/svg" width="2400" height="2170" viewBox="0 0 2400 2170">
+<body><svg xmlns="http://www.w3.org/2000/svg" width="2400" height="2960" viewBox="0 0 2400 2960">
 <defs>
 <marker id="m-id" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d9822b"/></marker>
 <marker id="m-cat" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0e8a8a"/></marker>
 <marker id="m-in" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1b4f9c"/></marker>
 <marker id="m-ev" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7b4fb0"/></marker>
+<marker id="m-ex" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2f7d3a"/></marker>
+<marker id="m-sc" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b5446e"/></marker>
 </defs>
-<text x="30" y="42" class="ti">Figura 3 — Modelo de datos (Sprints 1 y 2)</text>
+<text x="30" y="42" class="ti">Figura 3 — Modelo de datos (Sprints 1 a 3)</text>
 <text x="30" y="66" class="su">PostgreSQL con un schema por módulo. Las flechas van de la tabla con la FK a la tabla referenciada.</text>
 <rect x="30" y="95" width="1500" height="275" rx="14" fill="#e6f4f4" stroke="#0e8a8a" stroke-width="1.5"/>
 <text x="1520" y="119" text-anchor="end" class="bl" fill="#0e8a8a">catalog · Catálogo SFIA</text>
@@ -524,7 +526,7 @@
 <text x="1492" y="1227" text-anchor="end" class="ct">smallint</text>
 <text x="1230" y="1249" class="cn">descriptor</text>
 <text x="1492" y="1249" text-anchor="end" class="ct">text</text>
-<rect x="1980" y="920" width="390" height="278" rx="10" fill="#fff" stroke="#bbb"/>
+<rect x="1980" y="920" width="390" height="380" rx="10" fill="#fff" stroke="#bbb"/>
 <text x="1996" y="946" class="bl" fill="#333">Leyenda</text>
 <line x1="1996" y1="974" x2="2046" y2="974" stroke="#1b4f9c" stroke-width="2" marker-end="url(#m-in)"/>
 <text x="2060" y="978" class="lg">FK dentro del mismo schema</text>
@@ -553,7 +555,7 @@
 <polyline points="590,1780 590,1596" fill="none" stroke="#7b4fb0" stroke-width="2" marker-end="url(#m-ev)"/>
 <polyline points="990,1821.0 965,1821.0 965,1541.0" fill="none" stroke="#7b4fb0" stroke-width="2" marker-end="url(#m-ev)"/>
 <polyline points="990,1865.0 965,1865.0 965,1843.0 940,1843.0" fill="none" stroke="#7b4fb0" stroke-width="2" marker-end="url(#m-ev)"/>
-<polyline points="1530,1780 1530,1662" fill="none" stroke="#7b4fb0" stroke-width="2" marker-end="url(#m-ev)"/>
+<polyline points="1530,1780 1530,1728" fill="none" stroke="#7b4fb0" stroke-width="2" marker-end="url(#m-ev)"/>
 <polyline points="120,1960 120,1898" fill="none" stroke="#7b4fb0" stroke-width="2" marker-end="url(#m-ev)"/>
 <rect x="50" y="1500" width="420" height="184" rx="6" fill="#fff" stroke="#7b4fb0" stroke-width="1.5"/>
 <rect x="50" y="1500" width="420" height="30" rx="6" fill="#7b4fb0"/><rect x="50" y="1518" width="420" height="12" fill="#7b4fb0"/>
@@ -580,7 +582,7 @@
 <text x="462" y="1655" text-anchor="end" class="ct">timestamptz</text>
 <text x="110" y="1677" class="cn">updated_at</text>
 <text x="462" y="1677" text-anchor="end" class="ct">timestamptz</text>
-<rect x="520" y="1500" width="420" height="96" rx="6" fill="#fff" stroke="#7b4fb0" stroke-width="1.5"/>
+<rect x="520" y="1500" width="420" height="74" rx="6" fill="#fff" stroke="#7b4fb0" stroke-width="1.5"/>
 <rect x="520" y="1500" width="420" height="30" rx="6" fill="#7b4fb0"/><rect x="520" y="1518" width="420" height="12" fill="#7b4fb0"/>
 <text x="530" y="1520" class="th">designs</text>
 <rect x="526" y="1534" width="23" height="14" rx="3" fill="#333333"/><text x="537.5" y="1544" text-anchor="middle" class="bd">PK</text>
@@ -591,9 +593,7 @@
 <text x="580" y="1567" class="cn">role_profile_id</text>
 <text x="725" y="1567" class="ct" style="font-style:italic;fill:#0e8a8a">→ catalog.role_profiles</text>
 <text x="932" y="1567" text-anchor="end" class="ct">uuid</text>
-<text x="580" y="1589" class="cn">duration_minutes</text>
-<text x="932" y="1589" text-anchor="end" class="ct">int</text>
-<rect x="990" y="1500" width="420" height="206" rx="6" fill="#fff" stroke="#7b4fb0" stroke-width="1.5"/>
+<rect x="990" y="1500" width="420" height="162" rx="6" fill="#fff" stroke="#7b4fb0" stroke-width="1.5"/>
 <rect x="990" y="1500" width="420" height="30" rx="6" fill="#7b4fb0"/><rect x="990" y="1518" width="420" height="12" fill="#7b4fb0"/>
 <text x="1000" y="1520" class="th">evaluations</text>
 <rect x="996" y="1534" width="23" height="14" rx="3" fill="#333333"/><text x="1007.5" y="1544" text-anchor="middle" class="bd">PK</text>
@@ -614,15 +614,9 @@
 <text x="1050" y="1633" class="cn">design_id</text>
 <text x="1402" y="1633" text-anchor="end" class="ct">uuid</text>
 <rect x="991" y="1640" width="418" height="22" fill="#f4f6f9"/>
-<rect x="996" y="1644" width="23" height="14" rx="3" fill="#8a8a8a"/><text x="1007.5" y="1654" text-anchor="middle" class="bd">UQ</text>
-<text x="1050" y="1655" class="cn">share_token</text>
-<text x="1402" y="1655" text-anchor="end" class="ct">varchar</text>
-<text x="1050" y="1677" class="cn">created_at</text>
-<text x="1402" y="1677" text-anchor="end" class="ct">timestamptz</text>
-<rect x="991" y="1684" width="418" height="22" fill="#f4f6f9"/>
-<text x="1050" y="1699" class="cn">published_at</text>
-<text x="1402" y="1699" text-anchor="end" class="ct">timestamptz</text>
-<rect x="1460" y="1500" width="420" height="162" rx="6" fill="#fff" stroke="#7b4fb0" stroke-width="1.5"/>
+<text x="1050" y="1655" class="cn">created_at</text>
+<text x="1402" y="1655" text-anchor="end" class="ct">timestamptz</text>
+<rect x="1460" y="1500" width="420" height="228" rx="6" fill="#fff" stroke="#7b4fb0" stroke-width="1.5"/>
 <rect x="1460" y="1500" width="420" height="30" rx="6" fill="#7b4fb0"/><rect x="1460" y="1518" width="420" height="12" fill="#7b4fb0"/>
 <text x="1470" y="1520" class="th">executions</text>
 <rect x="1466" y="1534" width="23" height="14" rx="3" fill="#333333"/><text x="1477.5" y="1544" text-anchor="middle" class="bd">PK</text>
@@ -640,8 +634,15 @@
 <text x="1520" y="1633" class="cn">ends_at</text>
 <text x="1872" y="1633" text-anchor="end" class="ct">timestamptz</text>
 <rect x="1461" y="1640" width="418" height="22" fill="#f4f6f9"/>
-<text x="1520" y="1655" class="cn">created_at</text>
-<text x="1872" y="1655" text-anchor="end" class="ct">timestamptz</text>
+<text x="1520" y="1655" class="cn">duration_minutes</text>
+<text x="1872" y="1655" text-anchor="end" class="ct">int</text>
+<text x="1520" y="1677" class="cn">shuffle_options</text>
+<text x="1872" y="1677" text-anchor="end" class="ct">boolean</text>
+<rect x="1461" y="1684" width="418" height="22" fill="#f4f6f9"/>
+<text x="1520" y="1699" class="cn">max_focus_losses</text>
+<text x="1872" y="1699" text-anchor="end" class="ct">int</text>
+<text x="1520" y="1721" class="cn">created_at</text>
+<text x="1872" y="1721" text-anchor="end" class="ct">timestamptz</text>
 <rect x="520" y="1780" width="420" height="118" rx="6" fill="#fff" stroke="#7b4fb0" stroke-width="1.5"/>
 <rect x="520" y="1780" width="420" height="30" rx="6" fill="#7b4fb0"/><rect x="520" y="1798" width="420" height="12" fill="#7b4fb0"/>
 <text x="530" y="1800" class="th">design_skills</text>
@@ -729,4 +730,168 @@
 <text x="110" y="2027" class="cn">skill_id</text>
 <text x="255" y="2027" class="ct" style="font-style:italic;fill:#0e8a8a">→ catalog.skills</text>
 <text x="462" y="2027" text-anchor="end" class="ct">uuid</text>
+<rect x="520" y="1980" width="420" height="74" rx="6" fill="#fff" stroke="#7b4fb0" stroke-width="1.5"/>
+<rect x="520" y="1980" width="420" height="30" rx="6" fill="#7b4fb0"/><rect x="520" y="1998" width="420" height="12" fill="#7b4fb0"/>
+<text x="530" y="2000" class="th">discriminating_items</text>
+<rect x="526" y="2014" width="23" height="14" rx="3" fill="#333333"/><text x="537.5" y="2024" text-anchor="middle" class="bd">PK</text>
+<rect x="552" y="2014" width="23" height="14" rx="3" fill="#d9822b"/><text x="563.5" y="2024" text-anchor="middle" class="bd">FK</text>
+<text x="580" y="2025" class="cn">owner_id</text>
+<text x="725" y="2025" class="ct" style="font-style:italic;fill:#d9822b">→ identity.users</text>
+<text x="932" y="2025" text-anchor="end" class="ct">uuid</text>
+<rect x="521" y="2032" width="418" height="22" fill="#f4f6f9"/>
+<rect x="526" y="2036" width="23" height="14" rx="3" fill="#333333"/><text x="537.5" y="2046" text-anchor="middle" class="bd">PK</text>
+<rect x="552" y="2036" width="23" height="14" rx="3" fill="#1b4f9c"/><text x="563.5" y="2046" text-anchor="middle" class="bd">FK</text>
+<text x="580" y="2047" class="cn">item_id</text>
+<text x="725" y="2047" class="ct" style="font-style:italic;fill:#1b4f9c">→ content.items</text>
+<text x="932" y="2047" text-anchor="end" class="ct">uuid</text>
+
+<rect x="20" y="2160" width="1930" height="365" rx="14" fill="#eaf4e9" stroke="#2f7d3a" stroke-width="1.5"/>
+<text x="1940" y="2184" text-anchor="end" class="bl" fill="#2f7d3a">execution · Ejecución de Evaluaciones</text>
+<rect x="60" y="2220" width="420" height="140" rx="6" fill="#fff" stroke="#2f7d3a" stroke-width="1.5"/>
+<rect x="60" y="2220" width="420" height="30" rx="6" fill="#2f7d3a"/><rect x="60" y="2238" width="420" height="12" fill="#2f7d3a"/>
+<text x="70" y="2240" class="th">focus_events</text>
+<rect x="66" y="2254" width="23" height="14" rx="3" fill="#333333"/><text x="77.5" y="2264" text-anchor="middle" class="bd">PK</text>
+<text x="120" y="2265" class="cn">id</text>
+<text x="472" y="2265" text-anchor="end" class="ct">bigserial</text>
+<rect x="61" y="2272" width="418" height="22" fill="#f4f6f9"/>
+<rect x="66" y="2276" width="23" height="14" rx="3" fill="#2f7d3a"/><text x="77.5" y="2286" text-anchor="middle" class="bd">FK</text>
+<text x="120" y="2287" class="cn">session_id</text>
+<text x="472" y="2287" text-anchor="end" class="ct">uuid</text>
+<text x="120" y="2309" class="cn">position</text>
+<text x="472" y="2309" text-anchor="end" class="ct">int</text>
+<rect x="61" y="2316" width="418" height="22" fill="#f4f6f9"/>
+<text x="120" y="2331" class="cn">away_ms</text>
+<text x="472" y="2331" text-anchor="end" class="ct">int</text>
+<text x="120" y="2353" class="cn">created_at</text>
+<text x="472" y="2353" text-anchor="end" class="ct">timestamptz</text>
+
+<rect x="530" y="2220" width="420" height="272" rx="6" fill="#fff" stroke="#2f7d3a" stroke-width="1.5"/>
+<rect x="530" y="2220" width="420" height="30" rx="6" fill="#2f7d3a"/><rect x="530" y="2238" width="420" height="12" fill="#2f7d3a"/>
+<text x="540" y="2240" class="th">sessions</text>
+<rect x="536" y="2254" width="23" height="14" rx="3" fill="#333333"/><text x="547.5" y="2264" text-anchor="middle" class="bd">PK</text>
+<text x="590" y="2265" class="cn">id</text>
+<text x="942" y="2265" text-anchor="end" class="ct">uuid</text>
+<rect x="531" y="2272" width="418" height="22" fill="#f4f6f9"/>
+<rect x="536" y="2276" width="23" height="14" rx="3" fill="#7b4fb0"/><text x="547.5" y="2286" text-anchor="middle" class="bd">FK</text>
+<text x="590" y="2287" class="cn">execution_id</text>
+<text x="735" y="2287" class="ct" style="font-style:italic;fill:#7b4fb0">→ evaluation.executions</text>
+<text x="942" y="2287" text-anchor="end" class="ct">uuid</text>
+<rect x="536" y="2298" width="23" height="14" rx="3" fill="#8a8a8a"/><text x="547.5" y="2308" text-anchor="middle" class="bd">UQ</text>
+<rect x="562" y="2298" width="23" height="14" rx="3" fill="#7b4fb0"/><text x="573.5" y="2308" text-anchor="middle" class="bd">FK</text>
+<text x="590" y="2309" class="cn">invitee_id</text>
+<text x="680" y="2309" class="ct" style="font-style:italic;fill:#7b4fb0">→ evaluation.execution_invitees</text>
+<text x="942" y="2309" text-anchor="end" class="ct">uuid</text>
+<rect x="531" y="2316" width="418" height="22" fill="#f4f6f9"/>
+<text x="590" y="2331" class="cn">participant_name</text>
+<text x="942" y="2331" text-anchor="end" class="ct">varchar</text>
+<text x="590" y="2353" class="cn">status</text>
+<text x="942" y="2353" text-anchor="end" class="ct">varchar</text>
+<rect x="531" y="2360" width="418" height="22" fill="#f4f6f9"/>
+<text x="590" y="2375" class="cn">finish_reason</text>
+<text x="942" y="2375" text-anchor="end" class="ct">varchar</text>
+<text x="590" y="2397" class="cn">started_at</text>
+<text x="942" y="2397" text-anchor="end" class="ct">timestamptz</text>
+<rect x="531" y="2404" width="418" height="22" fill="#f4f6f9"/>
+<text x="590" y="2419" class="cn">expires_at</text>
+<text x="942" y="2419" text-anchor="end" class="ct">timestamptz</text>
+<text x="590" y="2441" class="cn">finished_at</text>
+<text x="942" y="2441" text-anchor="end" class="ct">timestamptz</text>
+<rect x="531" y="2448" width="418" height="22" fill="#f4f6f9"/>
+<text x="590" y="2463" class="cn">current_position</text>
+<text x="942" y="2463" text-anchor="end" class="ct">int</text>
+<text x="590" y="2485" class="cn">current_since</text>
+<text x="942" y="2485" text-anchor="end" class="ct">timestamptz</text>
+
+<rect x="1000" y="2220" width="420" height="228" rx="6" fill="#fff" stroke="#2f7d3a" stroke-width="1.5"/>
+<rect x="1000" y="2220" width="420" height="30" rx="6" fill="#2f7d3a"/><rect x="1000" y="2238" width="420" height="12" fill="#2f7d3a"/>
+<text x="1010" y="2240" class="th">attempts</text>
+<rect x="1006" y="2254" width="23" height="14" rx="3" fill="#333333"/><text x="1017.5" y="2264" text-anchor="middle" class="bd">PK</text>
+<text x="1060" y="2265" class="cn">id</text>
+<text x="1412" y="2265" text-anchor="end" class="ct">uuid</text>
+<rect x="1001" y="2272" width="418" height="22" fill="#f4f6f9"/>
+<rect x="1006" y="2276" width="23" height="14" rx="3" fill="#2f7d3a"/><text x="1017.5" y="2286" text-anchor="middle" class="bd">FK</text>
+<text x="1060" y="2287" class="cn">session_id</text>
+<text x="1412" y="2287" text-anchor="end" class="ct">uuid</text>
+<rect x="1006" y="2298" width="23" height="14" rx="3" fill="#1b4f9c"/><text x="1017.5" y="2308" text-anchor="middle" class="bd">FK</text>
+<text x="1060" y="2309" class="cn">item_version_id</text>
+<text x="1205" y="2309" class="ct" style="font-style:italic;fill:#1b4f9c">→ content.item_versions</text>
+<text x="1412" y="2309" text-anchor="end" class="ct">uuid</text>
+<rect x="1001" y="2316" width="418" height="22" fill="#f4f6f9"/>
+<text x="1060" y="2331" class="cn">position</text>
+<text x="1412" y="2331" text-anchor="end" class="ct">int</text>
+<text x="1060" y="2353" class="cn">option_order</text>
+<text x="1412" y="2353" text-anchor="end" class="ct">int[]</text>
+<rect x="1001" y="2360" width="418" height="22" fill="#f4f6f9"/>
+<text x="1060" y="2375" class="cn">first_viewed_at</text>
+<text x="1412" y="2375" text-anchor="end" class="ct">timestamptz</text>
+<text x="1060" y="2397" class="cn">answered_at</text>
+<text x="1412" y="2397" text-anchor="end" class="ct">timestamptz</text>
+<rect x="1001" y="2404" width="418" height="22" fill="#f4f6f9"/>
+<text x="1060" y="2419" class="cn">time_spent_ms</text>
+<text x="1412" y="2419" text-anchor="end" class="ct">bigint</text>
+<text x="1060" y="2441" class="cn">changes</text>
+<text x="1412" y="2441" text-anchor="end" class="ct">int</text>
+
+<rect x="1470" y="2220" width="420" height="96" rx="6" fill="#fff" stroke="#2f7d3a" stroke-width="1.5"/>
+<rect x="1470" y="2220" width="420" height="30" rx="6" fill="#2f7d3a"/><rect x="1470" y="2238" width="420" height="12" fill="#2f7d3a"/>
+<text x="1480" y="2240" class="th">responses</text>
+<rect x="1476" y="2254" width="23" height="14" rx="3" fill="#333333"/><text x="1487.5" y="2264" text-anchor="middle" class="bd">PK</text>
+<rect x="1502" y="2254" width="23" height="14" rx="3" fill="#2f7d3a"/><text x="1513.5" y="2264" text-anchor="middle" class="bd">FK</text>
+<text x="1530" y="2265" class="cn">attempt_id</text>
+<text x="1882" y="2265" text-anchor="end" class="ct">uuid</text>
+<rect x="1471" y="2272" width="418" height="22" fill="#f4f6f9"/>
+<text x="1530" y="2287" class="cn">payload</text>
+<text x="1882" y="2287" text-anchor="end" class="ct">jsonb</text>
+<text x="1530" y="2309" class="cn">updated_at</text>
+<text x="1882" y="2309" text-anchor="end" class="ct">timestamptz</text>
+
+<polyline points="480,2283.0 505,2283.0 505,2261.0 530,2261.0" fill="none" stroke="#2f7d3a" stroke-width="2" marker-end="url(#m-ex)"/>
+<polyline points="1000,2283.0 975,2283.0 975,2261.0 950,2261.0" fill="none" stroke="#2f7d3a" stroke-width="2" marker-end="url(#m-ex)"/>
+<polyline points="1470,2261.0 1445,2261.0 1445,2261.0 1420,2261.0" fill="none" stroke="#2f7d3a" stroke-width="2" marker-end="url(#m-ex)"/>
+<rect x="20" y="2560" width="1930" height="365" rx="14" fill="#f9ebf1" stroke="#b5446e" stroke-width="1.5"/>
+<text x="1940" y="2584" text-anchor="end" class="bl" fill="#b5446e">scoring · Evaluación Automática</text>
+<rect x="60" y="2620" width="420" height="272" rx="6" fill="#fff" stroke="#b5446e" stroke-width="1.5"/>
+<rect x="60" y="2620" width="420" height="30" rx="6" fill="#b5446e"/><rect x="60" y="2638" width="420" height="12" fill="#b5446e"/>
+<text x="70" y="2640" class="th">results</text>
+<rect x="66" y="2654" width="23" height="14" rx="3" fill="#333333"/><text x="77.5" y="2664" text-anchor="middle" class="bd">PK</text>
+<rect x="92" y="2654" width="23" height="14" rx="3" fill="#2f7d3a"/><text x="103.5" y="2664" text-anchor="middle" class="bd">FK</text>
+<text x="120" y="2665" class="cn">attempt_id</text>
+<text x="265" y="2665" class="ct" style="font-style:italic;fill:#2f7d3a">→ execution.attempts</text>
+<text x="472" y="2665" text-anchor="end" class="ct">uuid</text>
+<rect x="61" y="2672" width="418" height="22" fill="#f4f6f9"/>
+<text x="120" y="2687" class="cn">auto_score</text>
+<text x="472" y="2687" text-anchor="end" class="ct">numeric</text>
+<text x="120" y="2709" class="cn">ai_score</text>
+<text x="472" y="2709" text-anchor="end" class="ct">numeric</text>
+<rect x="61" y="2716" width="418" height="22" fill="#f4f6f9"/>
+<text x="120" y="2731" class="cn">ai_details</text>
+<text x="472" y="2731" text-anchor="end" class="ct">jsonb</text>
+<text x="120" y="2753" class="cn">ai_model</text>
+<text x="472" y="2753" text-anchor="end" class="ct">varchar</text>
+<rect x="61" y="2760" width="418" height="22" fill="#f4f6f9"/>
+<text x="120" y="2775" class="cn">ai_at</text>
+<text x="472" y="2775" text-anchor="end" class="ct">timestamptz</text>
+<text x="120" y="2797" class="cn">final_score</text>
+<text x="472" y="2797" text-anchor="end" class="ct">numeric</text>
+<rect x="61" y="2804" width="418" height="22" fill="#f4f6f9"/>
+<text x="120" y="2819" class="cn">final_details</text>
+<text x="472" y="2819" text-anchor="end" class="ct">jsonb</text>
+<text x="120" y="2841" class="cn">comment</text>
+<text x="472" y="2841" text-anchor="end" class="ct">text</text>
+<rect x="61" y="2848" width="418" height="22" fill="#f4f6f9"/>
+<rect x="66" y="2852" width="23" height="14" rx="3" fill="#d9822b"/><text x="77.5" y="2862" text-anchor="middle" class="bd">FK</text>
+<text x="120" y="2863" class="cn">reviewer_id</text>
+<text x="265" y="2863" class="ct" style="font-style:italic;fill:#d9822b">→ identity.users</text>
+<text x="472" y="2863" text-anchor="end" class="ct">uuid</text>
+<text x="120" y="2885" class="cn">reviewed_at</text>
+<text x="472" y="2885" text-anchor="end" class="ct">timestamptz</text>
+
+<text x="530" y="2650" class="lg">Un registro por intento, con puntajes de 0 a 1:</text>
+<text x="530" y="2672" class="lg">auto_score: comparación exacta (preguntas cerradas).</text>
+<text x="530" y="2694" class="lg">ai_*: recomendación de la IA por criterio de la rúbrica.</text>
+<text x="530" y="2716" class="lg">final_*: decisión del docente (cuenta para el total).</text>
+<text x="530" y="2748" class="lg">Los totales no se guardan: se calculan al pedirlos.</text>
+<line x1="1996" y1="1222" x2="2046" y2="1222" stroke="#2f7d3a" stroke-width="2" marker-end="url(#m-ex)"/><text x="2060" y="1226" class="lg">FK dentro de execution</text>
+<text x="1996" y="1256" class="lg">Las FK de execution y scoring hacia otros</text>
+<text x="1996" y="1276" class="lg">schemas se escriben en la fila (→ schema.tabla).</text>
 </svg></body></html>

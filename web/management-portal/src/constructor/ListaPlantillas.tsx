@@ -1,11 +1,12 @@
 "use client";
 
-// Plantillas (HU-12): las mías y las públicas de otros docentes. Una plantilla pública con un ítem desactivado o no
-// público queda «no disponible» (decisión momentánea, ver sprint-2.md). De una plantilla se crea un borrador, y las
-// propias se pueden renombrar, cambiar de visibilidad o borrar.
+// Plantillas (HU-12): las mías y las públicas de otros docentes, con el mismo diseño que la lista de evaluaciones (HU-12-6).
+// Una plantilla pública con un ítem desactivado o no público queda «no disponible» (decisión momentánea, ver sprint-2.md).
+// De una plantilla se crea una evaluación, y las propias se pueden renombrar, cambiar de visibilidad o borrar.
 import { useConfirmar } from "../shared/useConfirmar";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../shared/api";
+import { Icono } from "../shared/Estrellas";
 import { BUILDER_URL } from "../shared/config";
 import { ErrorCarga } from "../shared/EstadoCarga";
 import { useVigencia } from "../shared/useVigencia";
@@ -33,14 +34,12 @@ export function ListaPlantillas({ alUsar }: { alUsar: (evaluacionId: string) => 
       alUsar(nueva.id);
     } catch (e) { setError((e as Error).message); }
   };
-
   const editar = async (t: TemplateSummary) => {
     try {
       const d = await api<{ items: ItemDePlantilla[] }>("docente", `${BUILDER_URL}/templates/${t.id}`);
       setEdicion({ plantilla: t, items: d.items });
     } catch (e) { setError((e as Error).message); }
   };
-
   const borrar = async (t: TemplateSummary) => {
     if (!await confirmar(`¿Borrar la plantilla «${t.name}»? Las evaluaciones creadas desde ella no cambian.`)) return;
     try { await api("docente", `${BUILDER_URL}/templates/${t.id}`, { method: "DELETE" }); cargar(); }
@@ -53,30 +52,31 @@ export function ListaPlantillas({ alUsar }: { alUsar: (evaluacionId: string) => 
       <h2 className="mb-5">Plantillas</h2>
       {error && lista !== null && <p className="error">{error}</p>}
       {lista === null ? (error ? <ErrorCarga mensaje={error} alReintentar={() => { setError(""); cargar(); }} /> : <p className="suave">Cargando…</p>) : lista.length === 0 ? (
-        <p className="suave">No hay plantillas. Se crean con «Guardar como plantilla» desde una evaluación.</p>
+        <p className="suave">No hay plantillas. Se crean con «Guardar como plantilla» desde la lista de evaluaciones.</p>
       ) : (
-        <table className="tabla-eval">
-          <thead><tr><th>Nombre</th><th>Dueño</th><th>Visibilidad</th><th>Estado</th><th>Ítems</th><th /></tr></thead>
-          <tbody>
-            {lista.map((t) => (
-              <tr key={t.id}>
-                <td><strong>{t.name}</strong></td>
-                <td>{t.mine ? "yo" : t.owner_name ?? "otro docente"}</td>
-                <td><span className="etiqueta">{t.visibility === "public" ? "pública" : "privada"}</span></td>
-                <td>
-                  <span className={`etiqueta ${t.available ? "ok-et" : "aviso-et"}`}>{t.available ? "disponible" : "no disponible"}</span>
-                  {!t.available && t.blocked_items && <div className="suave">{t.blocked_items.map((b) => `${b.skill_code}: ${b.reason}`).join(", ")}</div>}
-                </td>
-                <td>{t.items_count}</td>
-                <td className="acciones">
-                  <button disabled={!t.available} onClick={() => usar(t)}>Usar</button>
-                  {t.mine && <button onClick={() => editar(t)}>Editar</button>}
-                  {t.mine && <button className="peligro" onClick={() => borrar(t)}>Borrar</button>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <ul className="lista-eval">
+          <li className="fila-evaluacion fila-plantilla cabecera-eval" aria-hidden="true">
+            <span>Plantilla</span><span>Dueño</span><span>Visibilidad</span><span>Skills</span><span>Ítems</span><span />
+          </li>
+          {lista.map((t) => (
+            <li key={t.id} className="fila-evaluacion fila-plantilla">
+              <span className="fila-evaluacion-nombre">
+                <strong>{t.name}</strong>
+                {!t.available && <span className="etiqueta aviso-et" title={t.blocked_items?.map((b) => `${b.skill_code}: ${b.reason}`).join(", ")}>no disponible</span>}
+              </span>
+              <span>{t.mine ? "yo" : t.owner_name ?? "otro docente"}</span>
+              <span><span className="etiqueta">{t.visibility === "public" ? "pública" : "privada"}</span></span>
+              <span>{t.skills_count}</span>
+              <span>{t.items_count}</span>
+              <div className="acciones">
+                <button className="icono-btn accion-ejecutar" aria-label="Usar la plantilla" title={t.available ? "Crear una evaluación desde la plantilla" : "No disponible"}
+                        disabled={!t.available} onClick={() => usar(t)}><Icono nombre="mas" /></button>
+                {t.mine && <button className="icono-btn accion-ver" aria-label="Editar" title="Editar" onClick={() => editar(t)}><Icono nombre="editar" /></button>}
+                {t.mine && <button className="icono-btn peligro" aria-label="Borrar" title="Borrar" onClick={() => borrar(t)}><Icono nombre="descartar" /></button>}
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
       {edicion && (
         <DialogoPlantilla titulo="Editar plantilla" nombreInicial={edicion.plantilla.name} visibilidadInicial={edicion.plantilla.visibility}

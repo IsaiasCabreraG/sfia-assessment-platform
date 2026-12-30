@@ -1,11 +1,15 @@
 """Reglas de negocio del Constructor de Evaluaciones (Sprint 2)."""
+import hashlib
+import re
+import secrets
+from datetime import datetime, timezone
 from uuid import UUID
 
 from shared.errors import BadRequest, NotFound
 from shared.events import emit_event
 from shared.security import AuthUser
 
-from builder import repository
+from builder import correo, repository
 
 MAX_NAME = 100
 MAX_SKILLS_PER_ROLE = 50
@@ -83,11 +87,11 @@ def _checked_name(name) -> str:
     return name
 
 
-def _checked_rules(cur, role_profile_id, duration_minutes) -> None:
+def _checked_rules(cur, role_profile_id) -> None:
+    """Lo único que fija la evaluación es el rol de base (informativo): la duración y las demás reglas son de la
+    ejecución (HU-12-4)."""
     if role_profile_id is not None and repository.get_role_profile(cur, role_profile_id) is None:
         raise BadRequest("El rol SFIA no existe")
-    if duration_minutes is not None and duration_minutes < 1:
-        raise BadRequest("La duración debe ser de al menos 1 minuto")
 
 
 def _checked_skills(cur, skills: list) -> list:
@@ -146,12 +150,12 @@ def _checked_items(cur, user: AuthUser, version_ids: list, current_ids: set, ran
 
 
 def _save_design(cur, user: AuthUser, design_id, rules: dict, skills: list, version_ids: list, current_ids: set) -> None:
-    """Valida y guarda un diseño completo (reglas, skills con sus niveles e ítems). Lo usan las evaluaciones y las
+    """Valida y guarda un diseño completo (rol de base, skills con sus niveles e ítems). Lo usan las evaluaciones y las
     plantillas."""
-    _checked_rules(cur, rules["role_profile_id"], rules["duration_minutes"])
+    _checked_rules(cur, rules["role_profile_id"])
     skills = _checked_skills(cur, skills)
     items = _checked_items(cur, user, version_ids, current_ids, {s: (lo, hi) for s, lo, hi in skills})
-    repository.update_design(cur, design_id, rules["role_profile_id"], rules["duration_minutes"])
+    repository.update_design(cur, design_id, rules["role_profile_id"])
     repository.replace_design_content(cur, design_id, skills, items)
 
 
@@ -169,15 +173,21 @@ def _role_customized(cur, role_profile_id, skills: list) -> bool:
     return {s["id"] for s in skills} != repository.profile_skill_ids(cur, role_profile_id)
 
 
+def _executions_summary(ev: dict) -> dict:
+    """HU-33: cuántas ejecuciones tiene la evaluación, cuántas siguen abiertas (programadas o en curso) y cuántas están
+    en curso. Con alguna ejecución la evaluación se bloquea (HU-12-5)."""
+    return {"total": ev["executions_total"], "open": ev["executions_open"], "active": ev["executions_active"]}
+
+
 def evaluation_detail(cur, user: AuthUser, evaluation_id: UUID) -> dict:
     ev = _own_evaluation(cur, user, evaluation_id)
     skills = repository.get_design_skills(cur, ev["design_id"])
     return {
         "id": ev["id"], "name": ev["name"], "status": ev["status"], "created_at": ev["created_at"],
-        "published_at": ev["published_at"], "share_token": ev["share_token"],
+        "locked": ev["executions_total"] > 0, "executions": _executions_summary(ev),
         "role_profile": {"id": ev["role_profile_id"], "name": ev["role_profile_name"]} if ev["role_profile_id"] else None,
         "role_customized": _role_customized(cur, ev["role_profile_id"], skills),
-        "duration_minutes": ev["duration_minutes"], "recommended_minutes": ev["recommended_minutes"],
+        "recommended_minutes": ev["recommended_minutes"],
         "skills": skills,
         "items": repository.get_design_items(cur, ev["design_id"], user.id),
     }
@@ -194,9 +204,9 @@ def create_evaluation(cur, user: AuthUser, body: dict) -> dict:
     """Paso 1 del constructor: crea un borrador con sus reglas y sus skills con sus niveles (los ítems se eligen
     después)."""
     name = _checked_name(body.get("name"))
-    rules = {k: body.get(k) for k in ("role_profile_id", "duration_minutes")}
-    _checked_rules(cur, **rules)
-    design = repository.insert_design(cur, None, None)
+    rules = {"role_profile_id": body.get("role_profile_id")}
+    _checked_rules(cur, rules["role_profile_id"])
+    design = repository.insert_design(cur, None)
     ev = repository.insert_evaluation(cur, user.id, name, design["id"])
     _save_design(cur, user, design["id"], rules, body.get("skills") or [], [], set())
     detail = evaluation_detail(cur, user, ev["id"])
@@ -211,12 +221,15 @@ def _current_skills(cur, design_id) -> list:
 
 
 def update_evaluation(cur, user: AuthUser, evaluation_id: UUID, changes: dict) -> dict:
-    """Modifica un borrador. Solo cambia lo que se envía: reglas, skills o ítems (en orden)."""
+    """Modifica una evaluación. Solo cambia lo que se envía: nombre, rol de base, skills o ítems (en orden). Con
+    ejecuciones ya no se puede modificar (HU-12-5): se duplica para cambiarla."""
     ev = _own_evaluation(cur, user, evaluation_id)
-    if ev["status"] != "draft":
-        raise BadRequest("Solo se puede modificar una evaluación en borrador")
+    if ev["status"] == "discarded":
+        raise BadRequest("La evaluación está descartada")
+    if ev["executions_total"] > 0:
+        raise BadRequest("La evaluación ya tiene ejecuciones y no se puede modificar: duplícala para cambiarla")
     name = _checked_name(changes["name"]) if "name" in changes else ev["name"]
-    rules = {k: changes[k] if k in changes else ev[k] for k in ("role_profile_id", "duration_minutes")}
+    rules = {"role_profile_id": changes["role_profile_id"] if "role_profile_id" in changes else ev["role_profile_id"]}
     actuales = repository.get_design_items(cur, ev["design_id"], user.id)
     skills = changes["skills"] if "skills" in changes else _current_skills(cur, ev["design_id"])
     version_ids = changes["item_version_ids"] if "item_version_ids" in changes else [i["item_version_id"] for i in actuales]
@@ -230,40 +243,21 @@ def update_evaluation(cur, user: AuthUser, evaluation_id: UUID, changes: dict) -
 
 def list_evaluations(cur, user: AuthUser, status: str | None) -> list[dict]:
     """Mis evaluaciones. Sin filtro no se muestran las descartadas; se piden con status=discarded."""
-    if status not in (None, "draft", "published", "discarded"):
-        raise BadRequest("status debe ser draft, published, discarded o vacío (todos)")
-    return [{k: v for k, v in r.items() if k not in ("owner_id", "design_id", "role_profile_name")}
+    if status not in (None, "draft", "discarded"):
+        raise BadRequest("status debe ser draft, discarded o vacío (todos menos las descartadas)")
+    return [{**{k: v for k, v in r.items() if not k.startswith("executions_") and k not in ("owner_id", "design_id", "role_profile_name")},
+             "locked": r["executions_total"] > 0, "executions": _executions_summary(r)}
             for r in repository.list_evaluations(cur, user.id, status)]
 
 
-def publish_evaluation(cur, user: AuthUser, evaluation_id: UUID) -> dict:
-    """Publica un borrador (HU-12-3): tiene ítems y todos están activos y disponibles para su dueño. Si la duración
-    está vacía, queda la recomendada (la suma de los minutos de los ítems). Desde entonces no se puede modificar.
-    Todavía no genera un `share_token`: el link y las invitaciones son de las ejecuciones (ver sprint-2.md)."""
-    ev = _own_evaluation(cur, user, evaluation_id)
-    if ev["status"] != "draft":
-        raise BadRequest("Solo se puede publicar una evaluación en borrador")
-    items = repository.get_design_items(cur, ev["design_id"], user.id)
-    if not items:
-        raise BadRequest("La evaluación necesita al menos un ítem")
-    bloqueo = [i for i in items if not i["item_active"] or not (i["item_public"] or i["is_mine"])]
-    if bloqueo:
-        raise BadRequest("Hay ítems inactivos o que ya no están disponibles: "
-                         + ", ".join(sorted({i["skill_code"] for i in bloqueo})))
-    if ev["duration_minutes"] is None:
-        repository.set_design_duration(cur, ev["design_id"], ev["recommended_minutes"])
-    repository.set_evaluation_status(cur, evaluation_id, "published")
-    detail = evaluation_detail(cur, user, evaluation_id)
-    _emit_composed(cur, evaluation_id, detail)
-    return detail
-
-
 def discard_evaluation(cur, user: AuthUser, evaluation_id: UUID) -> dict:
-    """Descarta una evaluación (borrador o publicada): deja de aparecer entre las disponibles (HU-12-3).
-    Pendiente de la Fase 4: impedirlo mientras tenga ejecuciones activas (HU-33)."""
+    """Descarta una evaluación: deja de aparecer entre las disponibles (HU-12-3). Se impide mientras tenga ejecuciones
+    abiertas, programadas o en curso (HU-33)."""
     ev = _own_evaluation(cur, user, evaluation_id)
     if ev["status"] == "discarded":
         raise BadRequest("La evaluación ya está descartada")
+    if ev["executions_open"] > 0:
+        raise BadRequest("La evaluación tiene ejecuciones abiertas: termínalas o elimínalas antes de descartarla")
     repository.set_evaluation_status(cur, evaluation_id, "discarded")
     detail = evaluation_detail(cur, user, evaluation_id)
     _emit_composed(cur, evaluation_id, detail)
@@ -271,7 +265,7 @@ def discard_evaluation(cur, user: AuthUser, evaluation_id: UUID) -> dict:
 
 
 def duplicate_evaluation(cur, user: AuthUser, evaluation_id: UUID, name: str | None) -> dict:
-    """Crea un borrador nuevo con una copia del diseño: es la forma de cambiar una evaluación ya publicada."""
+    """Crea una evaluación nueva con una copia del diseño: es la forma de cambiar una que ya tiene ejecuciones."""
     ev = _own_evaluation(cur, user, evaluation_id)
     nombre = _checked_name(name) if name else f"{ev['name']} (copia)"[:MAX_NAME]
     design = repository.copy_design(cur, ev["design_id"])
@@ -282,36 +276,44 @@ def duplicate_evaluation(cur, user: AuthUser, evaluation_id: UUID, name: str | N
 
 
 def item_usage(cur, user: AuthUser, item_id: UUID) -> dict:
-    """Dónde se usa un ítem (cualquiera de sus versiones): solo cuentas, sin dueños. Sirve para avisar antes de
-    desactivarlo o volverlo privado. Las evaluaciones publicadas no cambian, porque apuntan a versiones fijas."""
+    """Dónde se usa un ítem (cualquiera de sus versiones). De todos los docentes solo se entregan cuentas; de quien
+    consulta, además, sus evaluaciones y plantillas con su nombre, para que pueda quitar el ítem de ahí antes de
+    eliminarlo (HU-09-3)."""
     item = repository.get_item_for_usage(cur, item_id)
     if item is None or not (item["available_to_experts"] or item["created_by"] == user.id):
         raise NotFound("Ítem no encontrado")
-    return {"item_id": item_id, **repository.item_usage(cur, item_id)}
+    return {"item_id": item_id, **repository.item_usage(cur, item_id), **repository.item_usage_of_owner(cur, item_id, user.id)}
+
+
+def available_skill_counts(cur, user: AuthUser) -> list[dict]:
+    """Ítems disponibles por skill (HU-11-6, HU-11-7): el constructor deshabilita las skills sin ítems."""
+    return repository.available_skill_counts(cur, user.id)
 
 
 def available_items(cur, user: AuthUser, *, skill_ids, min_level, max_level, item_type, q, evaluation_id,
-                    only_rules: bool, limit: int, offset: int, order: str = "skill") -> dict:
+                    only_rules: bool, limit: int, offset: int, order: str = "skill", exclude_added: bool = False, discriminating: bool = False) -> dict:
     """Ítems del banco que el docente puede agregar (activos, públicos o suyos, en su versión vigente).
 
     Los filtros son libres. Con `evaluation_id`, cada ítem indica si su skill está en la evaluación, si su nivel está
-    en el rango de esa skill y si el ítem ya fue agregado, para que el portal pida confirmación antes de sumar una
-    skill nueva o ampliar su rango. Con `only_rules` solo se ofrecen los ítems que cumplen las reglas.
+    en el rango de esa skill y si el ítem ya fue agregado. Con `only_rules` solo se ofrecen los ítems que cumplen las
+    reglas; con `exclude_added`, no se ofrecen los que ya están en la evaluación (HU-11-8).
     """
-    if item_type is not None and item_type not in ITEM_TYPES:
-        raise BadRequest(f"Tipo de ítem inválido: {item_type}")
+    tipos = [item_type] if isinstance(item_type, str) else list(item_type or [])  # uno o varios tipos
+    for t in tipos:
+        if t not in ITEM_TYPES:
+            raise BadRequest(f"Tipo de ítem inválido: {t}")
     if order not in repository.AVAILABLE_ORDERS:
         raise BadRequest(f"order debe ser uno de: {', '.join(repository.AVAILABLE_ORDERS)}")
     design_id, design_items = None, []
     if evaluation_id is not None:
         design_id = _own_evaluation(cur, user, evaluation_id)["design_id"]
         design_items = repository.design_item_ids(cur, design_id)
-    elif only_rules:
-        raise BadRequest("only_rules necesita una evaluación (evaluation_id)")
+    elif only_rules or exclude_added:
+        raise BadRequest("only_rules y exclude_added necesitan una evaluación (evaluation_id)")
     rows = repository.list_available_items(cur, {
         "user_id": user.id, "skill_ids": skill_ids or None, "min_level": min_level, "max_level": max_level,
-        "item_type": item_type, "q": (q or "").strip() or None, "design_id": design_id,
-        "only_rules": only_rules, "design_items": design_items, "order": order, "limit": min(max(limit, 1), 100), "offset": max(offset, 0)})
+        "item_types": tipos or None, "q": (q or "").strip() or None, "design_id": design_id,
+        "only_rules": only_rules, "exclude_added": exclude_added, "design_items": design_items, "discriminating": discriminating, "order": order, "limit": min(max(limit, 1), 100), "offset": max(offset, 0)})
     total = rows[0]["total"] if rows else 0
     return {"total": total, "items": [{k: v for k, v in r.items() if k != "total"} for r in rows]}
 
@@ -349,7 +351,7 @@ def _template_view(cur, user: AuthUser, t: dict) -> dict:
     return {"id": t["id"], "name": t["name"], "visibility": t["visibility"], "mine": mine, "owner_name": t["owner_name"],
             "available": not bloqueo, "blocked_items": _blocked_view(bloqueo) if mine else None,
             "role_profile": {"id": t["role_profile_id"], "name": t["role_profile_name"]} if t["role_profile_id"] else None,
-            "duration_minutes": t["duration_minutes"], "skills_count": t["skills_count"], "items_count": t["items_count"],
+            "skills_count": t["skills_count"], "items_count": t["items_count"],
             "created_at": t["created_at"], "updated_at": t["updated_at"]}, items
 
 
@@ -430,7 +432,7 @@ def update_template(cur, user: AuthUser, template_id: UUID, changes: dict) -> di
     t = _own_template(cur, user, template_id)
     name = _checked_name(changes["name"]) if "name" in changes else t["name"]
     visibility = _checked_visibility(changes["visibility"]) if "visibility" in changes else t["visibility"]
-    rules = {k: changes[k] if k in changes else t[k] for k in ("role_profile_id", "duration_minutes")}
+    rules = {"role_profile_id": changes["role_profile_id"] if "role_profile_id" in changes else t["role_profile_id"]}
     actuales = repository.get_design_items(cur, t["design_id"], user.id)
     skills = changes["skills"] if "skills" in changes else _current_skills(cur, t["design_id"])
     version_ids = changes["item_version_ids"] if "item_version_ids" in changes else [i["item_version_id"] for i in actuales]
@@ -464,3 +466,204 @@ def delete_template(cur, user: AuthUser, template_id: UUID) -> dict:
     t = _own_template(cur, user, template_id)
     repository.delete_template(cur, template_id, t["design_id"])
     return {"id": template_id}
+
+
+# ---------- Ejecuciones e invitados (HU-16, HU-32, HU-33) ----------
+
+MAX_INVITEES = 500
+EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _aware(value: datetime) -> datetime:
+    """Las fechas sin zona horaria se toman como UTC."""
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+def _new_token() -> tuple[str, str]:
+    """Token de acceso de un invitado y su hash. Solo se guarda el hash: el token se muestra una vez."""
+    token = secrets.token_urlsafe(32)
+    return token, hashlib.sha256(token.encode()).hexdigest()
+
+
+def _own_execution(cur, user: AuthUser, execution_id: UUID) -> dict:
+    x = repository.get_execution(cur, execution_id)
+    if x is None or x["owner_id"] != user.id:
+        raise NotFound("Ejecución no encontrada")
+    return x
+
+
+def _execution_view(x: dict) -> dict:
+    return {k: v for k, v in x.items() if k != "owner_id"}
+
+
+def _checked_window(starts_at: datetime, ends_at: datetime) -> None:
+    if ends_at <= starts_at:
+        raise BadRequest("El cierre debe ser posterior al inicio")
+    if ends_at <= datetime.now(timezone.utc):
+        raise BadRequest("El cierre debe ser una fecha futura")
+
+
+def execution_detail(cur, user: AuthUser, execution_id: UUID) -> dict:
+    x = _own_execution(cur, user, execution_id)
+    return {**_execution_view(x), "invitees": repository.list_invitees(cur, execution_id)}
+
+
+def _checked_focus(value: int | None) -> int | None:
+    if value is not None and value < 1:
+        raise BadRequest("El máximo de salidas de la pestaña debe ser de al menos 1")
+    return value
+
+
+def create_execution(cur, user: AuthUser, evaluation_id: UUID, body: dict) -> dict:
+    """Crea una ejecución de la evaluación (HU-32) con fecha de inicio y de cierre (HU-16-4) y su duración (HU-12-4).
+    La evaluación necesita ítems, todos disponibles, y cada skill necesita al menos uno. La primera ejecución la bloquea
+    (HU-12-5)."""
+    ev = _own_evaluation(cur, user, evaluation_id)
+    if ev["status"] == "discarded":
+        raise BadRequest("La evaluación está descartada")
+    items = repository.get_design_items(cur, ev["design_id"], user.id)
+    if not items:
+        raise BadRequest("La evaluación necesita al menos un ítem")
+    sin_items = [s["code"] for s in repository.get_design_skills(cur, ev["design_id"]) if s["items_count"] == 0]
+    if sin_items:
+        raise BadRequest("Hay skills sin ítems: " + ", ".join(sin_items))
+    bloqueo = [i for i in items if not i["item_active"] or not (i["item_public"] or i["is_mine"])]
+    if bloqueo:
+        raise BadRequest("Hay ítems inactivos o que ya no están disponibles: "
+                         + ", ".join(sorted({i["skill_code"] for i in bloqueo})))
+    name = _checked_name(body.get("name"))
+    starts_at, ends_at = _aware(body["starts_at"]), _aware(body["ends_at"])
+    _checked_window(starts_at, ends_at)
+    duration = body.get("duration_minutes")
+    if duration is None:
+        duration = ev["recommended_minutes"]
+    if duration < 1:
+        raise BadRequest("La duración debe ser de al menos 1 minuto")
+    shuffle, max_focus = bool(body.get("shuffle_options")), _checked_focus(body.get("max_focus_losses"))
+    x = repository.insert_execution(cur, evaluation_id, name, starts_at, ends_at, duration, shuffle, max_focus)
+    return {**_execution_view(x), "invitees": []}
+
+
+def list_executions(cur, user: AuthUser, evaluation_id: UUID | None, state: str | None) -> list[dict]:
+    if state not in (None, "scheduled", "active", "closed"):
+        raise BadRequest("state debe ser scheduled, active o closed")
+    if evaluation_id is not None:
+        _own_evaluation(cur, user, evaluation_id)
+    return [_execution_view(x) for x in repository.list_executions(cur, user.id, evaluation_id, state)]
+
+
+def update_execution(cur, user: AuthUser, execution_id: UUID, changes: dict) -> dict:
+    """Reprograma una ejecución (HU-16-4). Una cerrada no cambia; una en curso solo puede cambiar su nombre y su cierre."""
+    x = _own_execution(cur, user, execution_id)
+    if x["state"] == "closed":
+        raise BadRequest("La ejecución ya terminó y no se puede cambiar")
+    name = _checked_name(changes["name"]) if "name" in changes else x["name"]
+    starts_at = _aware(changes["starts_at"]) if changes.get("starts_at") is not None else x["starts_at"]
+    ends_at = _aware(changes["ends_at"]) if changes.get("ends_at") is not None else x["ends_at"]
+    duration = changes["duration_minutes"] if changes.get("duration_minutes") is not None else x["duration_minutes"]
+    shuffle = changes["shuffle_options"] if changes.get("shuffle_options") is not None else x["shuffle_options"]
+    max_focus = _checked_focus(changes["max_focus_losses"]) if "max_focus_losses" in changes else x["max_focus_losses"]
+    if x["state"] == "active":
+        if (shuffle, max_focus) != (x["shuffle_options"], x["max_focus_losses"]):
+            raise BadRequest("La ejecución ya comenzó: sus reglas no se pueden cambiar")
+        if starts_at != x["starts_at"] or duration != x["duration_minutes"]:
+            raise BadRequest("La ejecución ya comenzó: solo se puede cambiar su nombre y su cierre")
+    _checked_window(starts_at, ends_at)
+    if duration < 1:
+        raise BadRequest("La duración debe ser de al menos 1 minuto")
+    repository.update_execution(cur, execution_id, name, starts_at, ends_at, duration, shuffle, max_focus)
+    return execution_detail(cur, user, execution_id)
+
+
+def finish_execution(cur, user: AuthUser, execution_id: UUID) -> dict:
+    """Cierra antes de tiempo una ejecución en curso: el cierre pasa a ser ahora."""
+    x = _own_execution(cur, user, execution_id)
+    if x["state"] != "active":
+        raise BadRequest("Solo se puede terminar una ejecución en curso" if x["state"] == "closed"
+                         else "La ejecución aún no comienza: reprográmala o elimínala")
+    repository.finish_execution(cur, execution_id)
+    return execution_detail(cur, user, execution_id)
+
+
+def delete_execution(cur, user: AuthUser, execution_id: UUID) -> dict:
+    """Elimina una ejecución que aún no comienza, con sus invitados."""
+    x = _own_execution(cur, user, execution_id)
+    if x["state"] != "scheduled":
+        raise BadRequest("Solo se puede eliminar una ejecución que aún no comienza")
+    repository.delete_execution(cur, execution_id)
+    return {"id": execution_id}
+
+
+def _invitar(email: str, token: str, x: dict) -> dict:
+    """Arma el correo de invitación con el link del token y lo envía (o lo deja simulado si no hay SMTP)."""
+    mensaje = correo.armar(email, token, x)
+    return {**mensaje, **correo.enviar(email, mensaje)}
+
+
+def add_invitees(cur, user: AuthUser, execution_id: UUID, emails: list[str]) -> dict:
+    """Agrega invitados por correo (HU-16-2). Cada uno recibe un token único (HU-16-3), que se devuelve una sola vez."""
+    x = _own_execution(cur, user, execution_id)
+    if x["state"] == "closed":
+        raise BadRequest("La ejecución ya terminó")
+    limpios = list(dict.fromkeys(e.strip().lower() for e in emails if e and e.strip()))
+    if not limpios:
+        raise BadRequest("Indica al menos un correo")
+    invalidos = [e for e in limpios if not EMAIL.match(e)]
+    if invalidos:
+        raise BadRequest("Correos inválidos: " + ", ".join(invalidos[:5]))
+    existentes = repository.invitee_emails(cur, execution_id)
+    nuevos = [e for e in limpios if e not in existentes]
+    if len(existentes) + len(nuevos) > MAX_INVITEES:
+        raise BadRequest(f"Una ejecución admite hasta {MAX_INVITEES} invitados")
+    creados = []
+    for email in nuevos:
+        token, token_hash = _new_token()
+        inv = repository.insert_invitee(cur, execution_id, email, token_hash)
+        creados.append({**inv, "token": token, "invitation": _invitar(email, token, x)})
+    return {"created": creados, "skipped": [e for e in limpios if e in existentes]}
+
+
+def regenerate_invitee_token(cur, user: AuthUser, execution_id: UUID, invitee_id: UUID) -> dict:
+    """Reemplaza el token de un invitado (el anterior deja de servir) y devuelve el nuevo, una sola vez."""
+    x = _own_execution(cur, user, execution_id)
+    if x["state"] == "closed":
+        raise BadRequest("La ejecución ya terminó")
+    inv = repository.get_invitee(cur, execution_id, invitee_id)
+    if inv is None:
+        raise NotFound("Invitado no encontrado")
+    token, token_hash = _new_token()
+    repository.set_invitee_token(cur, invitee_id, token_hash)
+    return {**inv, "token": token, "invitation": _invitar(inv["email"], token, x)}
+
+
+def remove_invitee(cur, user: AuthUser, execution_id: UUID, invitee_id: UUID) -> dict:
+    x = _own_execution(cur, user, execution_id)
+    if x["state"] != "scheduled":
+        raise BadRequest("Solo se puede quitar a un invitado antes de que comience la ejecución")
+    if repository.get_invitee(cur, execution_id, invitee_id) is None:
+        raise NotFound("Invitado no encontrado")
+    repository.delete_invitee(cur, invitee_id)
+    return {"id": invitee_id}
+
+
+def rerun_invitee(cur, user: AuthUser, execution_id: UUID, invitee_id: UUID, starts_at: datetime | None, ends_at: datetime) -> dict:
+    """HU-34: nueva ejecución para una persona, con las mismas reglas que la original y su propio token."""
+    x = _own_execution(cur, user, execution_id)
+    inv = repository.get_invitee(cur, execution_id, invitee_id)
+    if inv is None:
+        raise NotFound("Invitado no encontrado")
+    nueva = create_execution(cur, user, x["evaluation_id"], {
+        "name": f"{x['name']} · repetición {inv['email']}"[:100], "starts_at": starts_at or datetime.now(timezone.utc),
+        "ends_at": ends_at, "duration_minutes": x["duration_minutes"], "shuffle_options": x["shuffle_options"],
+        "max_focus_losses": x["max_focus_losses"]})
+    creado = add_invitees(cur, user, nueva["id"], [inv["email"]])["created"][0]
+    return {"execution": execution_detail(cur, user, nueva["id"]), "invitee": creado}
+
+
+def mark_discriminating(cur, user: AuthUser, item_id: UUID, value: bool) -> dict:
+    """HU-35: marca personal del docente sobre un ítem que puede ver (activo y público, o propio)."""
+    item = repository.get_item_for_usage(cur, item_id)
+    if item is None or not (item["available_to_experts"] or item["created_by"] == user.id):
+        raise NotFound("Ítem no encontrado")
+    repository.set_discriminating(cur, user.id, item_id, value)
+    return {"item_id": item_id, "discriminating": value}

@@ -38,13 +38,13 @@ export function Torta({ porciones, titulo }: { porciones: Porcion[]; titulo: str
   );
 }
 
-/** Gráfico de líneas clásico: cuántos ítems hay en cada uno de los 7 niveles (los niveles sin ítems quedan en cero). */
-export function LineaNiveles({ cantidades, titulo }: { cantidades: Record<number, number>; titulo: string }) {
-  const maximo = Math.max(2, ...Object.values(cantidades));
+/** Barras verticales: una por categoría (los niveles de responsabilidad 1 a 7, o las alternativas A a D). Son frecuencias,
+ *  por eso se usan barras y no líneas (HU-11-12). */
+export function Barras({ datos, titulo, color = "#1f5fbf" }: { datos: { etiqueta: string; valor: number }[]; titulo: string; color?: string }) {
+  const maximo = Math.max(2, ...datos.map((d) => d.valor));
+  const ancho = 112 / datos.length;
+  const y = (v: number) => 54 - (v / maximo) * 46;
   const marcas = Array.from({ length: maximo + 1 }, (_, i) => i).filter((v) => maximo <= 8 || v % Math.ceil(maximo / 6) === 0);
-  const x = (nivel: number) => 14 + ((nivel - 1) / 6) * 110;
-  const y = (valor: number) => 54 - (valor / maximo) * 46;
-  const puntos = [1, 2, 3, 4, 5, 6, 7].map((n) => ({ n, c: cantidades[n] ?? 0 }));
   return (
     <figure className="grafico">
       <figcaption>{titulo}</figcaption>
@@ -55,13 +55,17 @@ export function LineaNiveles({ cantidades, titulo }: { cantidades: Record<number
             <text x="10" y={y(v) + 1.5} textAnchor="end" className="linea-texto">{v}</text>
           </g>
         ))}
-        <polyline points={puntos.map((p) => `${x(p.n)},${y(p.c)}`).join(" ")} className="linea-serie" fill="none" />
-        {puntos.map((p) => (
-          <g key={p.n}>
-            <circle cx={x(p.n)} cy={y(p.c)} r="2" className="linea-punto"><title>Nivel {p.n}: {p.c} ítem{p.c === 1 ? "" : "s"}</title></circle>
-            <text x={x(p.n)} y="63" textAnchor="middle" className="linea-texto">{p.n}</text>
-          </g>
-        ))}
+        {datos.map((d, n) => {
+          const x = 14 + n * ancho;
+          return (
+            <g key={d.etiqueta}>
+              <rect x={x + ancho * 0.18} y={y(d.valor)} width={ancho * 0.64} height={54 - y(d.valor)} fill={color} rx="1">
+                <title>{d.etiqueta}: {d.valor} ítem{d.valor === 1 ? "" : "s"}</title>
+              </rect>
+              <text x={x + ancho / 2} y="63" textAnchor="middle" className="linea-texto">{d.etiqueta}</text>
+            </g>
+          );
+        })}
       </svg>
     </figure>
   );

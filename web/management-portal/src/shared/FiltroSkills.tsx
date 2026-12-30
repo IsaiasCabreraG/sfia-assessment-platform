@@ -17,20 +17,26 @@ interface Props {
   perfiles?: RoleProfile[];
   cargarPerfil?: (id: string) => Promise<RoleProfileDetail>;
   portal?: Portal;
+  /** Todas las skills, para mostrar siempre nombre y color de las elegidas (aunque no estén entre las que se ofrecen). */
+  catalogo?: Skill[];
+  /** skill → cuántos ítems tiene; si se pasa, cada skill del menú muestra su cantidad. */
+  disponibles?: Record<string, number>;
 }
 
-export function FiltroSkills({ skills, seleccion, alCambiar, perfiles, cargarPerfil, portal = "docente" }: Props) {
-  const porId = new Map(skills.map((s) => [s.id, s]));
+export function FiltroSkills({ skills, seleccion, alCambiar, perfiles, cargarPerfil, portal = "docente", disponibles, catalogo }: Props) {
+  const porId = new Map((catalogo ?? skills).map((s) => [s.id, s]));
   const agregar = (ids: string[]) => alCambiar([...seleccion, ...ids.filter((id) => !seleccion.includes(id))]);
   return (
     <div className="filtro-skills">
       <span>Skills</span>
-      <div className="acciones">
-        <SkillPicker skills={skills} alElegir={(id) => agregar([id])} portal={portal} />
+      <div className="acciones m-0">
+        <SkillPicker skills={skills} alElegir={(id) => agregar([id])} portal={portal} disponibles={disponibles} />
         {perfiles && cargarPerfil && (
           <RolPicker perfiles={perfiles} skills={skills} cargarPerfil={cargarPerfil} yaEnFormulario={new Set(seleccion)}
-                     alAgregar={(lista) => agregar(lista.map((s) => s.id))} />
+                     alAgregar={(lista) => agregar(lista.map((s) => s.id))} disponibles={disponibles} />
         )}
+      </div>
+      <div className="acciones m-0">
         {seleccion.map((id) => {
           const s = porId.get(id);
           return (
