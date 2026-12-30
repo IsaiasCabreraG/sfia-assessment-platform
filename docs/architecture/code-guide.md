@@ -440,7 +440,7 @@ La anotación de las respuestas (de acuerdo o en desacuerdo, por ítem) queda pa
 |---|---|
 | `tools/run.sh` | `bash tools/run.sh <módulo>`: prepara el entorno, carga `.env` y levanta el módulo con `uvicorn` en su puerto |
 | `tools/run_all.sh` | Levanta los cuatro módulos y los portales que no estén corriendo (detecta por puerto), espera a que respondan, muestra su estado y el log en vivo, y con `Ctrl+C` detiene solo lo que inició. `--reiniciar` y `--detener` cierran lo que escuche en esos puertos. Los puertos se pueden cambiar con `PORT_IDENTITY`, `PORT_CATALOG`, `PORT_LLM`, `PORT_CONTENT` y `PORT_WEB` (para pruebas) |
-| `tools/lib.sh` | `preparar_entorno`: crea el entorno virtual `sprint1` (virtualenvwrapper) e instala las dependencias si cambió `requirements.txt`. `cargar_env`: carga `.env`. `exportar_pythonpath`: pone en `PYTHONPATH` la raíz y las carpetas de los cinco módulos |
+| `tools/lib.sh` | `preparar_entorno`: crea el entorno virtual `.venv` en la raíz del proyecto (virtualenv) e instala las dependencias si cambió `requirements.txt`. `cargar_env`: carga `.env`. `exportar_pythonpath`: pone en `PYTHONPATH` la raíz y las carpetas de los cinco módulos |
 | `tools/run_python.sh` | Ejecuta un script Python con el entorno y `PYTHONPATH` correctos |
 | `tools/reporte_log_ia.sh` | `bash tools/reporte_log_ia.sh [--abrir] [--carpeta ruta]`: genera el reporte del log de IA con `ver_log_ia.py` y, con `--abrir`, lo abre en el navegador (ver 4.6.2) |
 | `tools/ver_log_ia.py` | Genera el visor HTML del log de IA a partir de `logs/ia/*.jsonl` (ver 4.6.2) |

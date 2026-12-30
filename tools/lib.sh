@@ -1,9 +1,8 @@
 # Funciones comunes de los scripts. No se ejecuta directamente.
 # Todos los scripts parten de la raíz del proyecto (.env, requirements.txt y pytest.ini están ahí).
 
-ENTORNO="sprint1"
-WORKON_HOME="${WORKON_HOME:-$HOME/.virtualenvs}"
-VENV="$WORKON_HOME/$ENTORNO"
+# Entorno virtual dentro del proyecto: .venv en la raíz.
+VENV="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.venv"
 
 # Los paquetes Python viven en carpetas distintas (modules/<módulo>/<paquete>): se ven todos desde PYTHONPATH.
 # La raíz va primero para que también se pueda importar `tests`.
@@ -11,17 +10,11 @@ exportar_pythonpath() {
     export PYTHONPATH="$PWD:$PWD/modules/identity:$PWD/modules/catalog-sfia:$PWD/modules/content-generation:$PWD/modules/evaluation-builder:$PWD/modules/llm-gateway:$PWD/modules/shared:$PWD/modules/evaluation-execution:$PWD/modules/auto-evaluation:$PWD/modules/analytics"
 }
 
-# Crea el entorno virtual (virtualenvwrapper) si falta e instala las dependencias si cambiaron.
+# Crea el entorno virtual (.venv) si falta e instala las dependencias si cambiaron.
 preparar_entorno() {
     if [ ! -d "$VENV" ]; then
-        echo ">> Creando entorno virtual '$ENTORNO'"
-        # virtualenvwrapper no es compatible con `set -e`: se desactiva mientras crea el entorno.
-        set +e
-        export VIRTUALENVWRAPPER_PYTHON=/usr/bin/python3
-        source /usr/share/virtualenvwrapper/virtualenvwrapper.sh
-        mkvirtualenv -p /usr/bin/python3 "$ENTORNO"
-        deactivate
-        set -e
+        echo ">> Creando entorno virtual en .venv"
+        virtualenv -q -p /usr/bin/python3 "$VENV"
     fi
     local marca="$VENV/.requirements.sha256" hash
     hash="$(sha256sum requirements.txt | cut -d' ' -f1)"
